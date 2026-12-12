@@ -451,7 +451,7 @@
     const q = f.q.value.trim(), loc = f.loc.value.trim(), params = new URLSearchParams();
     if (q) params.set('q', q);
     if (loc) params.set('loc', loc);
-    PL.go('/job-results?browse=1' + (params.toString() ? '&' + params.toString() : ''));
+    PL.go('/job-search' + (params.toString() ? '?' + params.toString() : ''));
   });
   PL.router.add('/', () => {
     const u = me();
@@ -468,7 +468,8 @@
     const socialPreview = [socialLinks.find(link => /whatsapp/i.test((link.platform || '') + ' ' + (link.url || ''))), ...socialLinks.filter(link => !/whatsapp/i.test((link.platform || '') + ' ' + (link.url || '')))].filter(Boolean).slice(0, 4);
     const jobCard = (j, isFeatured) => {
       const company = PL.q.company(j.companyId) || { name: 'PharmaLinkIn employer' };
-      return `<article class="home-job-card"><a class="home-job-main" href="#/job/${E(j.id)}">${ui().logo(company, 46)}<span><b>${E(j.title)}</b><small>${E(company.name)}</small></span>${isFeatured ? '<i class="home-featured-tag">Featured</i>' : ''}</a><div class="home-job-meta"><span>${I('pin', 14)} ${E(j.location || j.city)}</span><span>${I('briefcase', 14)} ${E(j.type || 'Full-time')}</span></div><a class="home-job-open" href="#/job/${E(j.id)}">View job ${I('right', 14)}</a></article>`;
+      const saved = u && u.role === 'candidate' && PL.q.isSaved(u.id, j.id);
+      return `<article class="home-job-card"><a class="home-job-main" href="#/job/${E(j.id)}">${ui().logo(company, 58)}<span><b>${E(j.title)}</b><small>${E(company.name)}</small></span>${isFeatured ? '<i class="home-featured-tag">Featured</i>' : ''}</a><div class="home-job-meta"><span>${I('pin', 14)} ${E(j.location || j.city)}</span><span>${I('briefcase', 14)} ${E(j.type || 'Full-time')}</span></div><div class="home-job-actions"><button type="button" class="home-job-save ${saved ? 'saved' : ''}" data-action="save-job" data-id="${E(j.id)}" aria-pressed="${saved ? 'true' : 'false'}" aria-label="${saved ? 'Unsave' : 'Save'} ${E(j.title)}">${I('bookmark', 15)} ${saved ? 'Saved' : 'Save job'}</button><a class="home-job-open" href="#/job/${E(j.id)}">View job ${I('right', 14)}</a></div></article>`;
     };
     const socialIcon = link => PL.socialPlatformIcon && PL.socialPlatform
       ? PL.socialPlatformIcon(PL.socialPlatform(link))
@@ -497,6 +498,13 @@
         heroTrack.addEventListener('scroll', () => requestAnimationFrame(updateDots), { passive: true });
         updateDots();
       }
+      document.querySelectorAll('.home-desktop-home .home-search').forEach(form => {
+        form.addEventListener('click', event => {
+          if (event.target.closest('[type="submit"]')) return;
+          event.preventDefault();
+          PL.go('/job-search');
+        });
+      });
     };
         const html = `<div class="home-page">
           <div class="home-desktop-home ${u && u.role === 'candidate' ? 'home-page-candidate' : ''}">
@@ -512,10 +520,10 @@
           <div class="home-content">
             <section class="home-section"><div class="home-section-head"><div><span class="home-section-kicker">Handpicked opportunities</span><h2>Featured pharma jobs</h2></div><a href="#/job-results?browse=1">View all jobs ${I('right', 15)}</a></div><div class="home-jobs-grid">${jobs.map(j => jobCard(j, !!j.featured)).join('')}</div></section>
             <section class="home-section home-categories-section"><div class="home-section-head"><div><span class="home-section-kicker">Explore your next move</span><h2>Browse by category</h2></div><a href="#/job-results?browse=1">All categories ${I('right', 15)}</a></div><div class="home-category-grid">${categories.map(c => `<a class="home-category" href="#/job-results?browse=1&dept=${encodeURIComponent(c)}"><span>${I('briefcase', 19)}</span><b>${E(c)}</b><small>${allJobs.filter(j => j.department === c).length} open roles</small></a>`).join('')}</div></section>
-            <section class="home-section"><div class="home-section-head"><div><span class="home-section-kicker">Recently added</span><h2>Latest pharma jobs</h2></div><a href="#/job-results?browse=1&sort=date">See all jobs ${I('right', 15)}</a></div><div class="home-jobs-grid">${recentJobs.map(j => jobCard(j, false)).join('')}</div></section>
+            <section class="home-section"><div class="home-section-head"><div><span class="home-section-kicker">Recently added</span><h2>Latest pharma jobs</h2></div><a href="#/job-results?browse=1&sort=date">See all jobs ${I('right', 15)}</a></div><div class="home-jobs-grid home-recent-grid">${recentJobs.map(j => jobCard(j, false)).join('')}</div></section>
             ${PL.ads ? `<div class="home-ad-slot">${PL.ads.homeBand()}</div>` : ''}
             <section class="home-resume-promo"><span class="home-resume-icon">${I('file', 26)}</span><div><span class="home-section-kicker">Make your next move</span><h2>Get noticed by the right pharma employers</h2><p>Create your professional profile and keep your experience, education and skills together.</p></div><a class="btn" href="${u && u.role === 'candidate' ? '#/app/profile' : '#/register?role=candidate'}">${u && u.role === 'candidate' ? 'View my profile' : 'Create my profile'} ${I('right', 15)}</a></section>
-            <section class="home-section"><div class="home-section-head"><div><span class="home-section-kicker">Career insights</span><h2>Latest pharma articles</h2></div><a href="#/news">More articles ${I('right', 15)}</a></div><div class="home-article-grid">${articles.slice(0, 3).map(article => `<a class="home-article" href="#/news/${E(article.id)}"><img src="${ui().art(article.id, article.category, 600, 280)}" alt="" loading="lazy"><span class="home-article-copy"><small>${E(article.category)} · ${PL.ui.fmt.date(article.createdAt)}</small><b>${E(article.title)}</b><span>${E(article.summary)}</span></span></a>`).join('')}</div></section>
+            <section class="home-section"><div class="home-section-head"><div><span class="home-section-kicker">Career insights</span><h2>Latest pharma articles</h2></div><a href="#/news">More articles ${I('right', 15)}</a></div><div class="home-article-grid">${articles.slice(0, 3).map(article => `<a class="home-article" href="#/news/${E(article.id)}"><img src="${ui().art(article.id, article.category, 600, 280)}" alt="" loading="lazy"><span class="home-article-copy"><small>${E(article.category)} · ${PL.ui.fmt.date(article.createdAt)}</small><b>${E(article.title)}</b><span>${E(article.summary)}</span><strong class="home-article-read">Read more ${I('right', 12)}</strong></span></a>`).join('')}</div></section>
             <section class="home-audience"><article><span>${I('user', 22)}</span><div><b>Looking for your next opportunity?</b><small>Build your profile and explore roles made for pharma professionals.</small></div><a href="#/register?role=candidate">Join as a candidate ${I('right', 14)}</a></article><article><span>${I('building', 22)}</span><div><b>Hiring pharma talent?</b><small>Connect with professionals and grow your team.</small></div><a href="#/register?role=recruiter">Join as an employer ${I('right', 14)}</a></article></section>
             ${socialLinks.length ? `<section class="home-section home-social"><div class="home-section-head"><div><span class="home-section-kicker">Stay connected</span><h2>Follow PharmaLinkIn</h2></div><a href="#/social">All social links ${I('right', 15)}</a></div><div class="home-social-links">${socialPreview.map(link => `<a href="${E(link.url)}" target="_blank" rel="noopener noreferrer">${socialIcon(link)}<span>${E(link.name || link.label || 'Social link')}</span><small>${E(link.platform || 'Social')}</small></a>`).join('')}</div></section>` : ''}
           </div>
@@ -545,7 +553,7 @@
               <a class="home-mobile-resume" href="${u && u.role === 'candidate' ? '#/app/profile' : '#/register?role=candidate'}"><span class="home-mobile-resume-icon">${I('file', 24)}</span><span><b>Get noticed by pharma employers</b><small>Create your professional profile and take the next step.</small></span>${I('right', 17)}</a>
               <section class="home-mobile-section">
                 <div class="home-mobile-section-head"><div><span>Career insights</span><h2>Latest articles</h2></div><a href="#/news">See all ${I('right', 14)}</a><div class="home-mobile-carousel-controls"><button type="button" data-action="home-carousel" data-target="home-mobile-article-track" data-dir="-1" aria-label="Previous articles">${I('left', 15)}</button><button type="button" data-action="home-carousel" data-target="home-mobile-article-track" data-dir="1" aria-label="Next articles">${I('right', 15)}</button></div></div>
-                <div class="home-mobile-article-track" id="home-mobile-article-track">${articles.map(article => `<a class="home-mobile-article" href="#/news/${E(article.id)}"><img src="${ui().art(article.id, article.category, 600, 280)}" alt="" loading="lazy"><span><small>${E(article.category)}</small><b>${E(article.title)}</b></span></a>`).join('')}</div>
+                <div class="home-mobile-article-track" id="home-mobile-article-track">${articles.map(article => `<a class="home-mobile-article" href="#/news/${E(article.id)}"><img src="${ui().art(article.id, article.category, 600, 280)}" alt="" loading="lazy"><span><small>${E(article.category)}</small><b>${E(article.title)}</b><strong>Read more ${I('right', 11)}</strong></span></a>`).join('')}</div>
               </section>
             </div>
             ${u && PL.mobileNav ? PL.mobileNav(u.role, u.role === 'candidate' ? '/app/profile' : '/') : `<nav class="home-mobile-bottomnav" aria-label="Mobile primary navigation"><a class="active" href="#/" aria-current="page"><span>${I('home', 20)}</span><small>Home</small></a><a href="#/job-results?browse=1"><span>${I('briefcase', 20)}</span><small>Jobs</small></a><a class="home-mobile-post" href="#/login" aria-label="Post a job"><span>${I('plus', 22)}</span><small>Post</small></a><a href="#/social"><span>${I('globe', 20)}</span><small>Social</small></a><a href="#/login"><span>${I('dash', 20)}</span><small>Dashboard</small></a></nav>`}

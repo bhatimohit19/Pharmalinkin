@@ -5,7 +5,8 @@
   const SAL = [['0-3', '0-3 Lakhs', 0, 3], ['3-6', '3-6 Lakhs', 3, 6], ['6-10', '6-10 Lakhs', 6, 10], ['10-15', '10-15 Lakhs', 10, 15], ['15+', '15+ Lakhs', 15, 999]];
   const FRESH = [['1', 'Last 1 day'], ['3', 'Last 3 days'], ['7', 'Last 7 days'], ['15', 'Last 15 days'], ['30', 'Last 30 days']];
   const FACET_SEARCH_MIN = 7;
-  const CSV = ['mode', 'dept', 'type', 'qual', 'sal', 'city', 'ind', 'company'];
+  const CSV = ['mode', 'dept', 'type', 'qual', 'sal', 'city', 'state', 'ind', 'company'];
+  const INDIAN_STATES = ['Andaman and Nicobar Islands','Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chandigarh','Chhattisgarh','Dadra and Nagar Haveli and Daman and Diu','Delhi','Goa','Gujarat','Haryana','Himachal Pradesh','Jammu and Kashmir','Jharkhand','Karnataka','Kerala','Ladakh','Lakshadweep','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Puducherry','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal'];
   const co = j => PL.q.company(j.companyId) || { name: j.companyName || 'Confidential Employer', industry: '' };
   const days = j => Math.max(0, Math.floor((Date.now() - new Date(j.createdAt)) / 864e5));
   const me = () => PL.auth.user();
@@ -24,7 +25,7 @@
   const attachmentMarkup = j => (j.attachments || []).map(file => `<a class="jb-job-attachment" href="${E(file.data)}" target="_blank" rel="noopener noreferrer">${I('file', 15)} ${E(file.name)}</a>`).join('');
 
   window.addEventListener('hashchange', e => { try { const o = new URL(e.oldURL).hash.slice(1); if (/^\/(dashboard|my-applications|saved-jobs|job-search|job-results)/.test(o)) PL.state.jbFrom = o; } catch (x) { } });
-  const parse = q => { const per = [5, 10].includes(+q.per) ? +q.per : 10; const p = { q: q.q || '', loc: q.loc || '', exp: q.exp === undefined ? '' : q.exp, fresh: q.fresh || '', sort: q.sort || 'rel', page: Math.max(1, +q.page || 1), per }; CSV.forEach(k => (p[k] = q[k] ? q[k].split(',').filter(Boolean) : [])); return p; };
+  const parse = q => { const per = [5, 10, 20].includes(+q.per) ? +q.per : 10; const p = { q: q.q || '', loc: q.loc || '', cat: q.cat || '', exp: q.exp === undefined ? '' : q.exp, fresh: q.fresh || '', sort: q.sort || 'rel', page: Math.max(1, +q.page || 1), per }; CSV.forEach(k => (p[k] = q[k] ? q[k].split(',').filter(Boolean) : [])); return p; };
   const url = p => { const sp = new URLSearchParams(); Object.keys(p).forEach(k => { const v = Array.isArray(p[k]) ? p[k].join(',') : p[k]; if (v !== '' && v != null && !(k === 'sort' && v === 'rel') && !(k === 'page' && +v === 1) && !(k === 'per' && +v === 10)) sp.set(k, v); }); const s = sp.toString(); return '/job-results' + (s ? '?' + s : ''); };
   const nav = (p, keepScroll) => { const u = url(p); if (keepScroll) { history.pushState(null, '', '#' + u); PL.router.resolve({ rerender: true }); } else PL.go(u); };
 
@@ -34,6 +35,7 @@
     const c = co(j), qq = lc(p.q).trim(), ll = lc(p.loc).trim();
     if (qq) { const hay = lc([j.title, j.department, c.name, (j.skills || []).join(' '), j.qualification, j.city, j.location, (j.locations || []).join(' ')].join(' ')); if (!qq.split(/[\s,]+/).filter(Boolean).every(w => wordHit(hay, w))) return false; }
     if (ll && !lc([j.location, j.city, j.state, j.country, ...(j.locations || [])].join(' ')).includes(ll)) return false;
+    if (p.cat && j.department !== p.cat) return false;
     const hasExperienceRange = j.expMin !== '' && j.expMax !== '' && j.expMin != null && j.expMax != null;
     if (skip !== 'exp' && p.exp !== '' && hasExperienceRange && !(j.expMin <= +p.exp && +p.exp <= j.expMax)) return false;
     if (skip !== 'fresh' && p.fresh && days(j) > +p.fresh) return false;
@@ -42,6 +44,7 @@
     if (skip !== 'type' && p.type.length && !p.type.includes(j.type)) return false;
     if (skip !== 'qual' && p.qual.length && !p.qual.includes(j.qualification)) return false;
     if (skip !== 'city' && p.city.length && !p.city.includes(j.city)) return false;
+    if (skip !== 'state' && p.state.length && !p.state.includes(j.state)) return false;
     if (skip !== 'ind' && p.ind.length && !p.ind.includes(c.industry)) return false;
     if (skip !== 'company' && p.company.length && !p.company.includes(j.companyId)) return false;
     if (skip !== 'sal' && p.sal.length && !SAL.some(s => p.sal.includes(s[0]) && j.salMax >= s[2] && j.salMin <= s[3])) return false;
@@ -81,23 +84,23 @@
   const facetRowData = (key, value, label, count) => `data-facet-row="${E(key)}" data-facet-value="${E(value)}" data-facet-label="${E(label)}" data-facet-count="${count}"${key === 'city' ? ` data-city="${E(value)}" data-state="${E(locationState(value))}"` : ''}`;
 
   /* ---------- search bar ---------- */
-  const searchBar = (p, cls = '') => `<form data-form="jb-search" class="jb-bar ${cls}" role="search" autocomplete="off"><div class="jb-f jb-f-q"><span class="jb-ic">${I('search', 18)}</span><input class="jb-q" name="q" value="${E(p.q)}" placeholder="Skills, designations, companies" aria-label="Job title, skills or company"><div class="jb-sugg" hidden></div></div><div class="jb-f jb-f-l"><span class="jb-ic">${I('pin', 18)}</span><input name="loc" value="${E(p.loc)}" placeholder="Location" aria-label="City or state"></div><button class="btn jb-go" type="submit">Search jobs</button></form>`;
-  const rememberSearch = (q, loc) => {
-    if (!q && !loc) return;
+  const searchBar = (p, cls = '') => `<form data-form="jb-search" class="jb-bar ${cls}" role="search" autocomplete="off"><div class="jb-f jb-f-q"><span class="jb-ic">${I('search', 18)}</span><input class="jb-q" name="q" value="${E(p.q)}" placeholder="Skills, designations, companies" aria-label="Job title, skills or company"><div class="jb-sugg" hidden></div></div><div class="jb-f jb-f-l"><span class="jb-ic">${I('pin', 18)}</span><input name="loc" value="${E(p.loc)}" placeholder="Location" aria-label="City or state"></div><div class="jb-f jb-f-c"><label class="sr" for="jb-search-category">Job category</label><select id="jb-search-category" name="cat" aria-label="Job category"><option value="">Job category</option>${db().categories.map(c => `<option value="${E(c)}" ${p.cat === c ? 'selected' : ''}>${E(c)}</option>`).join('')}</select></div><button class="btn jb-go" type="submit">Search jobs</button></form>`;
+  const rememberSearch = (q, loc, cat) => {
+    if (!q && !loc && !cat) return;
     const history = db().recentJobSearches || [];
     const key = value => lc(value).trim();
-    db().recentJobSearches = [{ q, loc }, ...history.filter(x => key(x.q) !== key(q) || key(x.loc) !== key(loc))].slice(0, 6);
+    db().recentJobSearches = [{ q, loc, cat }, ...history.filter(x => key(x.q) !== key(q) || key(x.loc) !== key(loc) || key(x.cat) !== key(cat))].slice(0, 6);
     PL.store.save();
   };
   PL.form('jb-search', f => {
-    const q = f.q.value.trim(), loc = f.loc.value.trim();
-    rememberSearch(q, loc);
-    if (!q && !loc) PL.go('/job-results?browse=1');
-    else nav({ ...parse({}), q, loc });
+    const q = f.q.value.trim(), loc = f.loc.value.trim(), cat = f.cat ? f.cat.value : '';
+    rememberSearch(q, loc, cat);
+    if (!q && !loc && !cat) PL.go('/job-results?browse=1');
+    else nav({ ...parse({}), q, loc, cat });
   });
   PL.act('jb-recent-search', (d, el) => {
     const search = JSON.parse(el.dataset.search || '{}');
-    nav({ ...parse({}), q: search.q || '', loc: search.loc || '' });
+    nav({ ...parse({}), q: search.q || '', loc: search.loc || '', cat: search.cat || '' });
   });
 
   let sugCache;
@@ -133,11 +136,19 @@
   const star = '<svg viewBox="0 0 24 24" width="14" height="14" fill="#F79009" aria-hidden="true"><path d="M12 2l3 6.9 7.5.7-5.7 5 1.7 7.4L12 18l-6.5 4 1.7-7.4-5.7-5 7.5-.7z"/></svg>';
   const card = j => {
     const c = co(j), u = me(), saved = u && PL.q.isSaved(u.id, j.id), ap = applied(u, j.id), rt = rating(j);
-    return `<article class="jb-card"><header class="jb-card-heading"><h3><a href="#/job/${j.id}">${E(j.title)}</a></h3></header><div class="jb-card-grid"><div class="jb-card-logo">${ui().logo(c, 68)}</div><div class="jb-card-body"><div class="jb-mobile-fields"><p><b>Position:</b> <a href="#/job/${j.id}">${E(j.title)}</a></p><p><b>Location:</b> <span>${E(j.location || j.city)}</span></p><p><b>Company:</b> <span>${E(c.name)}</span></p></div><div class="jb-card-title"><div class="grow"><div class="jb-co"><b>${E(c.name)}</b><span class="jb-rate">${star} ${rt.r}</span><span class="jb-rev">${rt.n} Reviews</span></div></div></div>
-      <div class="jb-meta"><span>${I('briefcase', 15)}${expTxt(j)}</span><span>${I('pin', 15)}${E(j.location || j.city)}</span><span>${I('rupee', 15)}${salTxt(j)}</span><span>${I('tag', 15)}${E(j.department)}</span></div>
+    const labels = `${j.featured ? `<span class="jb-job-label featured">${I('star', 13)} Featured</span>` : ''}${j.freeApply === true || j.freeVacancy === true ? `<span class="jb-job-label free">${I('check', 13)} Free vacancy</span>` : ''}`;
+    return `<article class="jb-card"><header class="jb-card-heading"><h3><a href="#/job/${j.id}">${E(j.title)}</a></h3>${labels ? `<div class="jb-card-labels">${labels}</div>` : ''}</header><div class="jb-card-grid"><div class="jb-card-logo">${ui().logo(c, 68)}</div><div class="jb-card-body"><div class="jb-mobile-fields"><p><b>Position:</b> <a href="#/job/${j.id}">${E(j.title)}</a></p><p><b>Location:</b> <span>${E(j.location || j.city)}</span></p><p><b>Company:</b> <span>${E(c.name)}</span></p></div><div class="jb-card-title"><div class="grow"><div class="jb-co"><b>${E(c.name)}</b><span class="jb-rate">${star} ${rt.r}</span><span class="jb-rev">${rt.n} Reviews</span></div></div></div>
+      <div class="jb-meta"><span>${I('briefcase', 15)}${expTxt(j)}</span><span>${I('pin', 15)}${E(j.location || j.city)}</span><span>${I('rupee', 15)}${salTxt(j)}</span><span>${I('tag', 15)}${E(j.type || 'Full-time')}</span><span>${I('building', 15)}${E(j.department)}</span></div>
       <p class="jb-desc">${fileIc}<span>${E(j.description.slice(0, 120))}…</span></p>
       <div class="jb-tags">${(j.skills || []).slice(0, 7).map(s => `<span>${E(s)}</span>`).join('')}</div>
       <div class="jb-foot"><span class="xs muted">Posted on: ${F().date(j.createdAt).replace(/ /g, '-')}${ap ? ' · Applied' : ''}</span><div class="row jb-acts"><button type="button" class="jb-save" data-action="jb-share" data-id="${j.id}">${I('share', 18)} Share Job</button><button type="button" class="jb-save ${liked(u, j.id) ? 'on' : ''}" data-action="jb-like" data-id="${j.id}" aria-pressed="${liked(u, j.id)}">${I('like', 18)} ${liked(u, j.id) ? 'Liked' : 'Like'}</button><button type="button" class="jb-save ${saved ? 'on' : ''}" data-action="jb-save" data-id="${j.id}" aria-pressed="${!!saved}">${I('bookmark', 18)} ${saved ? 'Saved' : 'Save'}</button><a class="jb-save jb-view" href="#/job/${j.id}">View Details »</a></div></div></div></div></article>`;
+  };
+  const jobBannerMarkup = () => {
+    const s = db().settings || {}, banners = (s.jobBanners || []).filter(b => b && (b.heading || b.description || b.image));
+    if (!banners.length) return '';
+    const slides = s.jobBannerMode === 'fixed' ? banners.slice(0, 1) : banners;
+    const slideMarkup = (b, index) => `<article class="jb-job-banner-slide ${index ? '' : 'active'}" data-banner-index="${index}" ${b.image ? `style="--jb-banner-image:url('${E(b.image)}')"` : ''}><div><h2>${E(b.heading || 'Explore pharma careers')}</h2>${b.description ? `<p>${E(b.description)}</p>` : ''}<a class="btn" href="#${E(b.ctaUrl || '/job-results?browse=1')}">${E(b.ctaText || 'Explore jobs')} ${I('right', 14)}</a></div></article>`;
+    return `<section class="jb-job-banner" data-banner-mode="${E(s.jobBannerMode || 'carousel')}" aria-label="Promoted opportunities">${slides.length > 1 ? `<button type="button" class="jb-job-banner-nav prev" data-action="jb-banner-prev" aria-label="Previous banner">${I('left', 16)}</button>` : ''}<div class="jb-job-banner-track">${slides.map(slideMarkup).join('')}</div>${slides.length > 1 ? `<button type="button" class="jb-job-banner-nav next" data-action="jb-banner-next" aria-label="Next banner">${I('right', 16)}</button><div class="jb-job-banner-dots">${slides.map((_, i) => `<button type="button" data-action="jb-banner-go" data-index="${i}" ${i === 0 ? 'aria-current="true"' : ''} aria-label="Show banner ${i + 1}"></button>`).join('')}</div>` : ''}</section>`;
   };
   PL.act('jb-like', d => {
     const u = me();
@@ -349,20 +360,26 @@
     const isHome = path === links.home;
     const isPost = !!links.post && path === links.post;
     const item = (label, href, icon, active) => `<a class="jb-mobile-item ${active ? 'active' : ''}" href="#${href}" ${active ? 'aria-current="page"' : ''}><span class="jb-mobile-icon">${I(icon, 20)}</span><span>${label}</span></a>`;
-    const post = `<a class="jb-mobile-item jb-post-item ${isPost ? 'active' : ''}" href="#${links.post}" aria-label="Post a job"><span class="jb-post-plus">${I('plus', 23)}</span><span>Post Job</span></a>`;
-    return `<nav class="jb-mobile-nav" aria-label="Mobile primary navigation">${item('Home', links.home, 'home', isHome)}${item('Jobs', links.jobs, 'briefcase', isJobs)}${post}<a class="jb-mobile-item ${path === '/social' ? 'active' : ''}" href="#/social"><span class="jb-mobile-icon">${I('globe', 20)}</span><span>Social</span></a>${item(role === 'candidate' ? 'Dashboard' : 'Dashboard', links.dashboard, 'dash', isDashboard)}</nav>`;
+    const post = `<a class="jb-mobile-item jb-post-item ${isPost ? 'active' : ''}" href="#${links.post}" aria-label="Post a job"><span class="jb-post-plus">${I('plus', 23)}</span><span>Post</span></a>`;
+    return `<nav class="jb-mobile-nav" aria-label="Mobile primary navigation">${item('Home', links.home, 'home', isHome)}${item('Jobs', links.jobs, 'briefcase', isJobs)}${post}<a class="jb-mobile-item ${path === '/social' ? 'active' : ''}" href="#/social"><span class="jb-mobile-icon">${I('globe', 20)}</span><span>Social Media</span></a>${item(role === 'candidate' ? 'Dashboard' : 'Dashboard', links.dashboard, 'dash', isDashboard)}</nav>`;
   };
   const searchHome = (p = parse({})) => {
     const recent = db().recentJobSearches || [];
     const jobs = PL.q.publicJobs();
     const jobCounts = jobs.reduce((counts, job) => { counts[job.companyId] = (counts[job.companyId] || 0) + 1; return counts; }, {});
     const topCompanies = Object.keys(jobCounts).sort((a, b) => jobCounts[b] - jobCounts[a] || ((PL.q.company(a) || {}).name || '').localeCompare((PL.q.company(b) || {}).name || '')).map(id => PL.q.company(id)).filter(Boolean).slice(0, 6);
-    const companyCard = company => { const review = rating({ companyId: company.id }); return `<a class="jb-company-tile" href="#/companies/${company.id}">${ui().logo(company, 72)}<b>${E(company.name)}</b><span class="jb-company-rating">${star} ${review.r} <i></i> ${review.n} reviews</span><small>${jobCounts[company.id] || 0} open ${(jobCounts[company.id] || 0) === 1 ? 'role' : 'roles'}</small></a>`; };
+    const companyCard = company => `<a class="jb-company-tile" href="#/job-results?browse=1&company=${encodeURIComponent(company.id)}">${ui().logo(company, 72)}<b>${E(company.name)}</b><span>${E(company.description ? company.description.slice(0, 90) : company.industry || 'Pharmaceutical services')}</span><span class="jb-company-tags">${E(company.industry || 'Pharmaceutical')}</span><small>${jobCounts[company.id] || 0} open ${(jobCounts[company.id] || 0) === 1 ? 'role' : 'roles'}</small><span class="jb-company-view">View jobs ${I('right', 13)}</span></a>`;
+    const categories = PL.CATEGORIES.slice(0, 8);
+    const featuredCompanies = db().companies.filter(c => PL.q.verified(c)).slice(0, 8);
+    const sponsoredCompanies = db().companies.filter(c => PL.q.publicJobs().some(j => j.companyId === c.id && j.featured)).sort((a, b) => (jobCounts[b.id] || 0) - (jobCounts[a.id] || 0)).slice(0, 8);
+    const companySection = (title, subtitle, companies) => `<section class="jb-home-section jb-company-section"><div class="jb-home-section-head"><div><h2>${title}</h2><p>${subtitle}</p></div><a href="#/companies">View all</a></div><div class="jb-company-category-chips"><a href="#/job-results?browse=1">All</a>${categories.slice(0, 5).map(category => `<a href="#/job-results?browse=1&dept=${encodeURIComponent(category)}">${E(category)}</a>`).join('')}</div><div class="jb-company-list">${companies.map(companyCard).join('')}</div></section>`;
     return `<div class="jb-search-home">
       <a class="jb-search-back" href="#${PL.state.jbSearchFrom || '/job-results?browse=1'}" aria-label="Back">${I('left', 28)}</a>
       <section class="jb-search-hero"><h1>Search jobs and internships</h1>${searchBar(p, 'jb-home-search')}</section>
       ${recent.length ? `<section class="jb-home-section jb-recent-section"><div class="jb-home-section-head"><div><h2>Your most recent searches</h2></div></div><div class="jb-recent-list">${recent.map(search => { const label = [search.q, search.loc].filter(Boolean).join(' · '); return `<button type="button" class="jb-recent-item" data-action="jb-recent-search" data-search="${E(JSON.stringify(search))}">${I('search', 20)}<span>${E(label)}</span></button>`; }).join('')}</div></section>` : ''}
       <section class="jb-home-section jb-top-companies"><div class="jb-home-section-head"><div><h2>Top companies</h2><p>Hiring for Enterprise &amp; B2B Sales</p></div><a href="#/companies">View all</a></div><div class="jb-company-list">${topCompanies.map(companyCard).join('')}</div></section>
+      ${companySection('Featured companies', 'Verified employers hiring for pharma roles', featuredCompanies)}
+      ${companySection('Sponsored companies', 'Companies with active sponsored job opportunities', sponsoredCompanies)}
     </div>`;
   };
   R.add('/job-search', ctx => searchHome(parse(ctx.query || {})), { layout: 'jobs', title: 'Find jobs' });
@@ -393,13 +410,14 @@
     const fresh = `<details class="jb-fs" ${p.fresh ? 'open' : ''}><summary>Freshness${p.fresh ? ' <i class="jb-cnt">1</i>' : ''}</summary><div class="jb-fb">${FRESH.map(f => `<label class="jb-chk"><input type="radio" name="fresh" data-f="fresh" value="${f[0]}" ${p.fresh === f[0] ? 'checked' : ''}><span>${f[1]}</span><em>(${frCounts[f[0]] || 0})</em></label>`).join('')}${p.fresh ? '<button type="button" class="link-btn jb-more" data-action="jb-unfresh">Clear</button>' : ''}</div></details>`;
     const exps = `<details class="jb-fs" open><summary>Experience</summary><div class="jb-fb"><div class="jb-range"><b id="jb-exv">${p.exp === '' ? 'Any' : (+p.exp === 0 ? 'Fresher' : p.exp + (+p.exp === 1 ? ' year' : ' years'))}</b><input type="range" min="0" max="30" step="1" value="${ex}" data-f="exp" aria-label="Experience in years" ${p.exp === '' ? 'class="untouched"' : ''}><div class="jb-ticks"><span>0</span><span>10</span><span>20</span><span>30</span></div>${p.exp !== '' ? '<button type="button" class="link-btn jb-more" data-action="jb-unexp">Clear</button>' : ''}</div></div></details>`;
     return `<div class="jb-fhead"><h3>All Filters</h3><button type="button" class="link-btn" data-action="jb-clear">Clear all</button><button type="button" class="icon-btn jb-fclose" data-action="jb-fx" aria-label="Close filters">${I('x', 20)}</button></div><div class="jb-fscroll">
-      ${facetBox('Work mode', 'mode', p, facet(p, 'mode', j => j.workMode))}${exps}${facetBox('Department', 'dept', p, facet(p, 'dept', j => j.department))}${facetBox('Salary', 'sal', p, salCounts, v => (SAL.find(s => s[0] === v) || [])[1] || v)}${facetBox('Location', 'city', p, facet(p, 'city', j => j.city))}${facetBox('Companies', 'company', p, facet(p, 'company', j => j.companyId), v => (PL.q.company(v) || {}).name || v, false)}${fresh}${facetBox('Employment type', 'type', p, Object.assign({ 'Full-time': 0, 'Part-time': 0 }, facet(p, 'type', j => j.type)), null, false, 6, ['Full-time', 'Part-time'])}${facetBox('Education', 'qual', p, facet(p, 'qual', j => j.qualification), null, false)}${facetBox('Industry', 'ind', p, facet(p, 'ind', j => co(j).industry), null, false)}</div>
+      ${facetBox('Work mode', 'mode', p, facet(p, 'mode', j => j.workMode))}${exps}${facetBox('Department', 'dept', p, facet(p, 'dept', j => j.department))}${facetBox('Salary', 'sal', p, salCounts, v => (SAL.find(s => s[0] === v) || [])[1] || v)}${facetBox('Location', 'city', p, facet(p, 'city', j => j.city))}${facetBox('Search by State', 'state', p, facet(p, 'state', j => j.state), null, false, 12)}${facetBox('Companies', 'company', p, facet(p, 'company', j => j.companyId), v => (PL.q.company(v) || {}).name || v, false)}${fresh}${facetBox('Employment type', 'type', p, Object.assign({ 'Full-time': 0, 'Part-time': 0 }, facet(p, 'type', j => j.type)), null, false, 6, ['Full-time', 'Part-time'])}${facetBox('Education', 'qual', p, facet(p, 'qual', j => j.qualification), null, false)}${facetBox('Industry', 'ind', p, facet(p, 'ind', j => co(j).industry), null, false)}</div>
       <div class="jb-fapply"><button type="button" class="btn btn-block" data-action="jb-fx">Show results</button></div>`;
   };
   const MOBILE_FACETS = [
     ['mode', 'Work mode'],
     ['dept', 'Department'],
     ['city', 'Location'],
+    ['state', 'Search by State'],
     ['exp', 'Experience'],
     ['sal', 'Salary'],
     ['company', 'Companies'],
@@ -409,6 +427,7 @@
     ['fresh', 'Freshness']
   ];
   const mobileFacetOptions = (p, key) => {
+    let counts, labelOf;
     if (key === 'exp') {
       const value = p.exp === '' ? 0 : +p.exp;
       return `<div class="jb-mobile-range"><b>${p.exp === '' ? 'Any experience' : value === 0 ? 'Fresher' : `${value} ${value === 1 ? 'year' : 'years'}`}</b><input type="range" min="0" max="30" step="1" value="${value}" data-mobile-f="exp" aria-label="Experience in years"><div><span>Fresher</span><span>30+ years</span></div><button type="button" data-action="jb-mobile-unset" data-key="exp">Clear selection</button></div>`;
@@ -418,7 +437,12 @@
       PL.q.publicJobs().filter(j => match(j, p, 'fresh')).forEach(j => FRESH.forEach(f => { if (days(j) <= +f[0]) counts[f[0]] = (counts[f[0]] || 0) + 1; }));
       return FRESH.map(f => `<label class="jb-mobile-choice"><input type="radio" name="mobile-fresh" value="${f[0]}" data-mobile-f="fresh" ${p.fresh === f[0] ? 'checked' : ''}><span>${f[1]}</span><em>${counts[f[0]] || 0}</em></label>`).join('') + `<button type="button" class="jb-mobile-clear-one" data-action="jb-mobile-unset" data-key="fresh">Clear selection</button>`;
     }
-    let counts, labelOf;
+    if (key === 'state') {
+      const search = lc(PL.state.jbMobileStateSearch || '');
+      counts = facet(p, 'state', j => j.state);
+      const entries = INDIAN_STATES.map(state => [state, counts[state] || 0]).filter(([state]) => !search || lc(state).includes(search));
+      return `<label class="jb-mobile-state-search"><span>${I('search', 16)}</span><input type="search" id="jb-mobile-state-search" value="${E(PL.state.jbMobileStateSearch || '')}" placeholder="Search states" aria-label="Search states"></label>${entries.map(([value,count]) => `<label class="jb-mobile-choice"><input type="checkbox" data-mobile-f="state" value="${E(value)}" ${p.state.includes(value) ? 'checked' : ''}><span>${E(value)}</span><em>${count}</em></label>`).join('')}`;
+    }
     if (key === 'sal') {
       counts = {};
       PL.q.publicJobs().filter(j => match(j, p, 'sal')).forEach(j => SAL.forEach(s => { if (j.salMax >= s[2] && j.salMin <= s[3]) counts[s[0]] = (counts[s[0]] || 0) + 1; }));
@@ -523,6 +547,13 @@
   document.addEventListener('input', e => {
     const t = e.target;
     if (t.matches && t.matches('[data-facet-search]')) { filterFacetRows(t); return; }
+    if (t.matches && t.matches('#jb-mobile-state-search')) {
+      PL.state.jbMobileStateSearch = t.value;
+      renderMobileFacet('state');
+      const search = document.getElementById('jb-mobile-state-search');
+      if (search) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }
+      return;
+    }
     if (t.matches && t.matches('#jb-mobile-filter-options input[data-mobile-f="exp"]')) {
       const p = PL.state.jbMobileDraft || (PL.state.jbMobileDraft = current());
       p.exp = t.value;
@@ -543,7 +574,7 @@
       return;
     }
     if (t.id === 'jb-sort') { const p = current(); p.sort = t.value; p.page = 1; nav(p, true); }
-    if (t.id === 'jb-per-page') { const p = current(); p.per = +t.value === 5 ? 5 : 10; p.page = 1; nav(p, true); }
+    if (t.id === 'jb-per-page') { const p = current(); p.per = [5,10,20].includes(+t.value) ? +t.value : 10; p.page = 1; nav(p, true); }
   });
   PL.act('jb-more', (d, el) => { const b = el.closest('.jb-fb'); b.classList.toggle('all'); el.textContent = b.classList.contains('all') ? 'View less' : 'View more'; });
   PL.act('jb-clear', () => { const p = current(); nav({ ...parse({}), q: p.q, loc: p.loc }, true); });
@@ -611,19 +642,37 @@
     if (p.q) add('q', '', p.q); if (p.loc) add('loc', '', p.loc); if (p.exp !== '') add('exp', '', +p.exp === 0 ? 'Fresher' : p.exp + ' yrs'); if (p.fresh) add('fresh', '', (FRESH.find(f => f[0] === p.fresh) || [])[1]);
     CSV.forEach(k => p[k].forEach(v => add(k, v, k === 'sal' ? (SAL.find(s => s[0] === v) || [])[1] : k === 'company' ? ((PL.q.company(v) || {}).name || v) : v)));
     const pg = [];
-    if (pages > 1) { const from = Math.max(1, Math.min(page - 2, pages - 4)), to = Math.min(pages, from + 4); pg.push(`<button class="btn btn-secondary btn-sm" ${page === 1 ? 'disabled' : ''} data-action="jb-page" data-n="${page - 1}">${I('left', 14)} Prev</button>`); for (let i = from; i <= to; i++) pg.push(`<button class="btn btn-sm ${i === page ? '' : 'btn-secondary'}" data-action="jb-page" data-n="${i}" ${i === page ? 'aria-current="page"' : ''}>${i}</button>`); pg.push(`<button class="btn btn-secondary btn-sm" ${page === pages ? 'disabled' : ''} data-action="jb-page" data-n="${page + 1}">Next ${I('arrow', 14)}</button>`); }
+    if (pages > 1) { const from = Math.max(1, Math.min(page - 2, pages - 4)), to = Math.min(pages, from + 4); pg.push(`<button class="btn btn-secondary btn-sm" ${page === 1 ? 'disabled' : ''} data-action="jb-page" data-n="1" aria-label="First page">${I('left', 14)}${I('left', 14)} First</button>`); pg.push(`<button class="btn btn-secondary btn-sm" ${page === 1 ? 'disabled' : ''} data-action="jb-page" data-n="${page - 1}" aria-label="Previous page">${I('left', 14)} Prev</button>`); for (let i = from; i <= to; i++) pg.push(`<button class="btn btn-sm ${i === page ? '' : 'btn-secondary'}" data-action="jb-page" data-n="${i}" ${i === page ? 'aria-current="page"' : ''}>${i}</button>`); pg.push(`<button class="btn btn-secondary btn-sm" ${page === pages ? 'disabled' : ''} data-action="jb-page" data-n="${page + 1}" aria-label="Next page">Next ${I('arrow', 14)}</button>`); pg.push(`<button class="btn btn-secondary btn-sm" ${page === pages ? 'disabled' : ''} data-action="jb-page" data-n="${pages}" aria-label="Last page">Last ${I('right', 14)}${I('right', 14)}</button>`); }
     const title = p.q ? `${E(p.q)} jobs${p.loc ? ' in ' + E(p.loc) : ''}` : p.loc ? `Jobs in ${E(p.loc)}` : 'All pharma jobs';
     const s0 = (page - 1) * per;
     const range = list.length ? `${s0 + 1}-${s0 + rows.length} of ${list.length}` : '0';
-    const paginationFooter = `<div class="jb-pagination-footer"><span class="jb-pagination-range" role="status">${range}</span><label class="jb-per-page">Jobs per page: <select id="jb-per-page" aria-label="Jobs per page"><option value="5" ${per === 5 ? 'selected' : ''}>5</option><option value="10" ${per === 10 ? 'selected' : ''}>10</option></select></label></div>`;
+    const paginationFooter = `<div class="jb-pagination-footer"><span class="jb-pagination-range" role="status">Showing ${range} jobs</span><label class="jb-per-page">Jobs per page: <select id="jb-per-page" aria-label="Jobs per page"><option value="5" ${per === 5 ? 'selected' : ''}>5</option><option value="10" ${per === 10 ? 'selected' : ''}>10</option><option value="20" ${per === 20 ? 'selected' : ''}>20</option></select></label></div>`;
     const activeFilterCount = (p.exp !== '' ? 1 : 0) + (p.fresh ? 1 : 0) + CSV.reduce((n, key) => n + p[key].length, 0);
-    return `<div class="jb-3 jb-3r"><aside class="jb-filters" id="jb-filters" aria-label="Filters">${filters(p)}</aside>
+    return `<div class="jb-3 jb-3r">${jobBannerMarkup()}<aside class="jb-filters" id="jb-filters" aria-label="Filters">${filters(p)}</aside>
       <section class="jb-results jb-results-screen"><div class="jb-rh"><div class="jb-count" role="status">${list.length ? `${s0 + 1} - ${s0 + rows.length} of ${list.length}` : '0'} <b>${title}</b></div><div class="jb-rt"><button type="button" class="link-btn" data-action="jb-alert">Send me jobs like these</button><label class="jb-sortlab">Sort by: <select id="jb-sort"><option value="date" ${p.sort === 'date' ? 'selected' : ''}>Date</option><option value="rel" ${p.sort !== 'date' ? 'selected' : ''}>Relevance</option></select></label><button class="btn btn-secondary btn-sm jb-fbtn" data-action="jb-fopen">${I('filter', 14)} Filters${activeFilterCount ? ` (${activeFilterCount})` : ''}</button></div></div>
       ${chips.length ? `<div class="jb-applied">${chips.join('')}<button type="button" class="link-btn" data-action="jb-clear-all">Clear all</button></div>` : ''}
       ${rows.length ? `<div class="jb-list">${rows.map(card).join('')}</div><div class="jb-pagination-block">${pg.length ? `<div class="jb-pager">${pg.join('')}</div>` : ''}${paginationFooter}</div>` : `<div class="jb-none">${I('search', 40)}<h3>No jobs match your search</h3><p class="muted">Try removing some filters, checking the spelling, or searching with a broader keyword.</p><button class="btn btn-secondary" data-action="jb-clear-all">Clear search &amp; filters</button></div>`}
       ${mobileFilterSheet(p)}</section>
       <aside class="jb-right"><div class="jb-promo jb-safe">${I('shield', 44)}<h3>Never pay anyone to get a job</h3><p class="muted">Fraudsters may ask you to invest money either to earn more OR to get you a job. Never make such payments.</p><a href="#/page/help">Learn more</a></div></aside></div>`;
   }, { layout: 'jobs', title: 'Jobs' });
+  const setJobBanner = index => {
+    const track = document.querySelector('.jb-job-banner-track');
+    if (!track) return;
+    const slides = [...track.querySelectorAll('.jb-job-banner-slide')];
+    if (!slides.length) return;
+    const next = (index + slides.length) % slides.length;
+    slides.forEach((slide, i) => slide.classList.toggle('active', i === next));
+    document.querySelectorAll('.jb-job-banner-dots button').forEach((dot, i) => i === next ? dot.setAttribute('aria-current', 'true') : dot.removeAttribute('aria-current'));
+  };
+  PL.act('jb-banner-prev', () => {
+    const active = [...document.querySelectorAll('.jb-job-banner-slide')].findIndex(s => s.classList.contains('active'));
+    setJobBanner(active - 1);
+  });
+  PL.act('jb-banner-next', () => {
+    const active = [...document.querySelectorAll('.jb-job-banner-slide')].findIndex(s => s.classList.contains('active'));
+    setJobBanner(active + 1);
+  });
+  PL.act('jb-banner-go', d => setJobBanner(+d.index));
   PL.act('jb-clear-all', () => PL.go('/job-results?browse=1'));
 
   /* ---------- detail ---------- */

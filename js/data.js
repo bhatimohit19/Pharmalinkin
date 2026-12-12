@@ -69,7 +69,10 @@
       { id: 'sf2', question: 'How can I find pharma job updates?', answer: 'Explore the available social and community channels above. The PharmaLinkIn admin team manages the links shown on this page.' },
       { id: 'sf3', question: 'How do I apply for a role shared on social media?', answer: 'Open the relevant job listing on PharmaLinkIn and follow the application instructions shown on that listing.' }
     ];
-    const s = { version: VERSION, demoJobExpansionVersion: 1, counters: {}, settings: { siteName: 'PharmaLinkIn', supportEmail: 'support@pharmalinkin.example', moderation: true, allowRegistration: true, maintenance: false, adminSocialLinks: initialSocialLinks, adminSocialFaqs: initialSocialFaqs }, categories: PL.CATEGORIES.slice(), templates: [
+    const s = { version: VERSION, demoJobExpansionVersion: 1, counters: {}, settings: { siteName: 'PharmaLinkIn', supportEmail: 'support@pharmalinkin.example', moderation: true, allowRegistration: true, maintenance: false, jobBannerMode: 'carousel', jobBanners: [
+      { id: 'jb1', image: '', heading: 'Discover the right pharma opportunity', description: 'Explore verified roles across sales, research, quality and manufacturing.', ctaText: 'Explore jobs', ctaUrl: '/job-results?browse=1' },
+      { id: 'jb2', image: '', heading: 'Build a career in life sciences', description: 'Find roles that match your skills, location and experience.', ctaText: 'Find jobs', ctaUrl: '/job-results?browse=1' }
+    ], adminSocialLinks: initialSocialLinks, adminSocialFaqs: initialSocialFaqs }, categories: PL.CATEGORIES.slice(), templates: [
       { id: 'tpl1', name: 'Application received', subject: 'We received your application', body: 'Hi {{name}}, your application for {{job}} has been received.' },
       { id: 'tpl2', name: 'Interview invitation', subject: 'Interview scheduled for {{job}}', body: 'Hi {{name}}, your interview is scheduled on {{date}} at {{time}}.' },
       { id: 'tpl3', name: 'Job approved', subject: 'Your job is live', body: 'Your job "{{job}}" has been approved and is now visible to candidates.' },
@@ -325,6 +328,8 @@
       if (!Array.isArray(this.s.settings.adminSocialFaqs)) {
         this.s.settings.adminSocialFaqs = seed().settings.adminSocialFaqs;
       }
+      if (!['carousel', 'fixed'].includes(this.s.settings.jobBannerMode)) this.s.settings.jobBannerMode = 'carousel';
+      if (!Array.isArray(this.s.settings.jobBanners)) this.s.settings.jobBanners = seed().settings.jobBanners;
       this.s.users.forEach(x => {
         if (x.id === 'u1') {
           if (x.name === 'Aarav Mehta') { x.name = 'Mohit Bhati'; Object.assign(x.profile, demoProfile(x.profile)); }

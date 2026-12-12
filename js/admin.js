@@ -168,9 +168,35 @@
     return `${ui().pageHead('Platform settings')}<div class="grid g2"><form class="card pad-lg" data-form="admin-settings" novalidate>${ui().field({ name: 'siteName', label: 'Site name', value: s.siteName, required: true })}${ui().field({ name: 'supportEmail', label: 'Support email', type: 'email', value: s.supportEmail, required: true })}
       <label class="check mb"><input type="checkbox" name="moderation" ${s.moderation ? 'checked' : ''}> Require admin approval for new jobs</label><label class="check mb"><input type="checkbox" name="allowRegistration" ${s.allowRegistration ? 'checked' : ''}> Allow new registrations</label><label class="check mb"><input type="checkbox" name="maintenance" ${s.maintenance ? 'checked' : ''}> Maintenance mode (banner only in demo)</label><button class="btn">Save settings</button></form>
       <div class="card pad-lg"><h3>Job categories</h3><div class="chips mb">${cats.map(c => `<span class="chip">${E(c)} <button class="link-btn" data-action="cat-del" data-c="${E(c)}" aria-label="Remove ${E(c)}">×</button></span>`).join('')}</div><form class="row nowrap" data-form="cat-add" novalidate><label class="sr" for="newcat">New category</label><input id="newcat" name="c" class="grow" placeholder="New category" required><button class="btn btn-secondary">Add</button></form></div>
-      <div class="card pad-lg"><h3>Social links</h3>${links.length ? `<div class="stack-sm mb">${links.map(link => `<a class="row nowrap" href="${E(link.url)}" target="_blank" rel="noopener noreferrer"><span class="grow">${E(link.name || link.label || link.url)}</span><span class="xs muted">${E(link.platform || 'Social')}</span></a>`).join('')}</div>` : '<p class="muted small">No social links posted.</p>'}<form data-form="admin-social-link" novalidate>${ui().field({ name: 'name', label: 'Company / group name', placeholder: 'Company or group name', required: true, full: true })}${ui().field({ name: 'url', label: 'Social media URL', type: 'url', placeholder: 'https://...', required: true, full: true })}<button class="btn" type="submit">Post</button></form></div></div>`;
+      <div class="card pad-lg"><h3>Social links</h3>${links.length ? `<div class="stack-sm mb">${links.map(link => `<a class="row nowrap" href="${E(link.url)}" target="_blank" rel="noopener noreferrer"><span class="grow">${E(link.name || link.label || link.url)}</span><span class="xs muted">${E(link.platform || 'Social')}</span></a>`).join('')}</div>` : '<p class="muted small">No social links posted.</p>'}<form data-form="admin-social-link" novalidate>${ui().field({ name: 'name', label: 'Company / group name', placeholder: 'Company or group name', required: true, full: true })}${ui().field({ name: 'url', label: 'Social media URL', type: 'url', placeholder: 'https://...', required: true, full: true })}<button class="btn" type="submit">Post</button></form></div>
+      <form class="card pad-lg" data-form="admin-job-banners" novalidate><h3>Job listing banners</h3><p class="small muted">Configure the banner directly below the job search bar.</p><div class="field full"><label for="jobBannerMode">Display mode</label><select id="jobBannerMode" name="mode"><option value="carousel" ${s.jobBannerMode === 'carousel' ? 'selected' : ''}>Carousel</option><option value="fixed" ${s.jobBannerMode === 'fixed' ? 'selected' : ''}>Single fixed banner</option></select></div>
+      ${(s.jobBanners || []).concat([{},{},{}]).slice(0,3).map((b,i)=>`<fieldset class="jb-admin-banner-fields"><legend>Banner ${i+1}</legend>${ui().field({name:`heading${i+1}`,label:'Heading',value:b.heading||'',full:true})}${ui().field({name:`description${i+1}`,label:'Description',type:'textarea',value:b.description||'',rows:2,full:true})}${ui().field({name:`ctaText${i+1}`,label:'CTA text',value:b.ctaText||'Explore jobs',full:true})}${ui().field({name:`ctaUrl${i+1}`,label:'CTA URL',value:b.ctaUrl||'/job-results?browse=1',full:true})}${ui().field({name:`imageUrl${i+1}`,label:'Image URL (optional)',value:b.image&&String(b.image).startsWith('http')?b.image:'',full:true})}<div class="field full"><label for="bannerFile${i+1}">Upload image (max 250 KB)</label><input id="bannerFile${i+1}" name="imageFile${i+1}" type="file" accept="image/png,image/jpeg,image/jpg,image/svg+xml"></div></fieldset>`).join('')}<button class="btn" type="submit">Save job banners</button></form></div>`;
   }, 'Settings');
   PL.form('admin-settings', f => { if (!ui().validate(f)) return; const x = ui().formData(f), s = db().settings; Object.assign(s, { siteName: x.siteName, supportEmail: x.supportEmail, moderation: !!f.moderation.checked, allowRegistration: !!f.allowRegistration.checked, maintenance: !!f.maintenance.checked }); PL.audit('Updated settings', 'settings', 'site'); PL.store.save(); ui().toast('Settings saved'); PL.rerender(); });
+  PL.form('admin-job-banners', async f => {
+    if (!me() || me().role !== 'admin') return ui().toast('Only administrators can configure job banners.', 'err');
+    const readImage = file => new Promise(resolve => {
+      if (!file || !file.size) return resolve('');
+      if (file.size > 250 * 1024) return resolve(null);
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(file);
+    });
+    const banners = [];
+    for (let i = 1; i <= 3; i++) {
+      const file = f.elements['imageFile' + i] && f.elements['imageFile' + i].files[0];
+      const uploaded = await readImage(file);
+      if (uploaded === null) return ui().setError(f, 'imageFile' + i, 'Image must be 250 KB or smaller.');
+      const heading = f.elements['heading' + i].value.trim(), description = f.elements['description' + i].value.trim(), ctaText = f.elements['ctaText' + i].value.trim(), ctaUrl = f.elements['ctaUrl' + i].value.trim(), imageUrl = f.elements['imageUrl' + i].value.trim();
+      if (heading || description || uploaded || imageUrl) banners.push({ id: 'jb' + i, image: uploaded || imageUrl, heading, description, ctaText: ctaText || 'Explore jobs', ctaUrl: ctaUrl || '/job-results?browse=1' });
+    }
+    if (!banners.length) return ui().toast('Add at least one banner heading or image.', 'err');
+    db().settings.jobBannerMode = f.mode.value;
+    db().settings.jobBanners = banners;
+    PL.audit('Updated job listing banners', 'settings', 'job-banners');
+    PL.store.save(); ui().toast('Job banners saved'); PL.rerender();
+  });
   PL.form('cat-add', f => { const c = f.c.value.trim(); if (!c) return; if (db().categories.some(x => x.toLowerCase() === c.toLowerCase())) return ui().toast('Category exists', 'err'); db().categories.push(c); PL.audit('Added category', 'category', c); PL.store.save(); PL.rerender(); });
   PL.form('admin-social-link', f => {
     if (me().role !== 'admin') return ui().toast('Only administrators can post social links.', 'err');
