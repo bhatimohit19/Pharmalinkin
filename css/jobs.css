@@ -400,7 +400,7 @@ body{background:#F4F6FA}
   .jb-job-post-card .jb-job-actions>.row{flex:1}
   .jb-job-post-card .jb-job-actions>.row .btn{flex:1}
   .jb-job-post-card .jb-job-actions>.btn{flex:1}
-  .jb-step1-ai{position:sticky;bottom:0;z-index:20;margin:8px -12px -12px;padding:12px;background:rgba(255,255,255,.98);box-shadow:0 -5px 16px rgba(16,54,104,.07)}
+  .jb-step1-ai{position:static;z-index:auto;margin:12px 0 0;padding:12px;background:rgba(255,255,255,.98);box-shadow:none}
   .jb-step1-ai-actions{display:grid;grid-template-columns:minmax(0,1fr)}
   .jb-step1-ai-actions .btn{width:100%;min-height:48px;justify-content:center}
   .jb-salary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
