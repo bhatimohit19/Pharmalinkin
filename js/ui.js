@@ -9,6 +9,10 @@
 
   const ICONS = {
     home: '<path d="M3 10.5 12 3l9 7.5V21H3z"/><path d="M9 21v-6h6v6"/>', briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
+    homeFilled: '<path d="M3.2 10.7 12 3l8.8 7.7v9.1a2.2 2.2 0 0 1-2.2 2.2H5.4a2.2 2.2 0 0 1-2.2-2.2z" fill="currentColor" stroke="none"/><path d="M9.2 22v-6.5h5.6V22z" fill="#fff" stroke="none"/>',
+    jobsFilled: '<path d="M8 7V5.8A2.8 2.8 0 0 1 10.8 3h2.4A2.8 2.8 0 0 1 16 5.8V7h3.2A2.8 2.8 0 0 1 22 9.8v9.4a2.8 2.8 0 0 1-2.8 2.8H4.8A2.8 2.8 0 0 1 2 19.2V9.8A2.8 2.8 0 0 1 4.8 7z" fill="currentColor" stroke="none"/><path d="M10 7V5.8A.8.8 0 0 1 10.8 5h2.4a.8.8 0 0 1 .8.8V7z" fill="#fff" stroke="none"/><path d="M2 12h20v3H2z" fill="#fff" stroke="none"/>',
+    socialFilled: '<circle cx="12" cy="7" r="3" fill="currentColor" stroke="none"/><circle cx="5.5" cy="9" r="2.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="9" r="2.4" fill="currentColor" stroke="none"/><path d="M6 18.5v-1.2A5 5 0 0 1 11 12h2a5 5 0 0 1 5 5.3v1.2z" fill="currentColor" stroke="none"/><path d="M1.5 18.5v-.8a4 4 0 0 1 4-4h1.2A6.5 6.5 0 0 0 5.5 18.5zM22.5 18.5v-.8a4 4 0 0 0-4-4h-1.2a6.5 6.5 0 0 1 1.2 4.8z" fill="currentColor" stroke="none"/>',
+    dashboardBars: '<rect x="3" y="11" width="4" height="9" rx="1.5" fill="currentColor" stroke="none"/><rect x="10" y="6" width="4" height="14" rx="1.5" fill="currentColor" stroke="none"/><rect x="17" y="3" width="4" height="17" rx="1.5" fill="currentColor" stroke="none"/>',
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.6 3.5 2.6 3.5 6"/>', message: '<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12z"/>',
     bell: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8z"/><path d="M10 20a2 2 0 0 0 4 0"/>', search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', check: '<path d="m5 12 5 5 9-10"/>',

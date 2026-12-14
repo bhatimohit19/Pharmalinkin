@@ -227,7 +227,7 @@
   .jb-mobile-nav{position:fixed;z-index:80;left:8px;right:8px;bottom:8px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;min-height:64px;padding:5px 5px calc(5px + env(safe-area-inset-bottom));border:1px solid #E1E8F0;border-radius:18px;background:#fff;color:#667085;box-shadow:0 -5px 18px rgba(16,24,40,.14)}
   .jb-mobile-item{position:relative;min-width:0;min-height:48px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;border:0;background:transparent;color:#667085;text-decoration:none;font:600 .64rem var(--font);cursor:pointer;padding:2px}
   .jb-mobile-item:hover,.jb-mobile-item.active{color:#155EEF;text-decoration:none}
-  .jb-mobile-item.active::before{position:absolute;top:-2px;width:22px;height:3px;border-radius:99px;background:#155EEF;content:""}
+  .jb-mobile-item.active::before{position:absolute;bottom:2px;width:22px;height:3px;border-radius:99px;background:#155EEF;content:""}
   .jb-mobile-item.active .jb-mobile-icon{color:#155EEF}
   .jb-mobile-icon{height:23px;display:grid;place-items:center}
   .jb-post-plus{width:36px;height:36px;display:grid;place-items:center;margin-top:-14px;border-radius:50%;background:#155EEF;color:#fff;border:3px solid #fff;box-shadow:0 4px 12px rgba(21,94,239,.28)}

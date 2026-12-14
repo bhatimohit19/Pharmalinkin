@@ -70,8 +70,8 @@
       { id: 'sf3', question: 'How do I apply for a role shared on social media?', answer: 'Open the relevant job listing on PharmaLinkIn and follow the application instructions shown on that listing.' }
     ];
     const s = { version: VERSION, demoJobExpansionVersion: 1, counters: {}, settings: { siteName: 'PharmaLinkIn', supportEmail: 'support@pharmalinkin.example', moderation: true, allowRegistration: true, maintenance: false, jobBannerMode: 'carousel', jobBanners: [
-      { id: 'jb1', image: '', heading: 'Discover the right pharma opportunity', description: 'Explore verified roles across sales, research, quality and manufacturing.', ctaText: 'Explore jobs', ctaUrl: '/job-results?browse=1' },
-      { id: 'jb2', image: '', heading: 'Build a career in life sciences', description: 'Find roles that match your skills, location and experience.', ctaText: 'Find jobs', ctaUrl: '/job-results?browse=1' }
+      { id: 'jb1', image: 'https://images.unsplash.com/photo-1584982751601-97dcc096659c?auto=format&fit=crop&w=1400&q=85', heading: 'Discover the right pharma opportunity', description: 'Explore verified roles across sales, research, quality and manufacturing.', ctaText: 'Explore jobs', ctaUrl: '/job-results?browse=1' },
+      { id: 'jb2', image: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1400&q=85', heading: 'Build a career in life sciences', description: 'Find roles that match your skills, location and experience.', ctaText: 'Find jobs', ctaUrl: '/job-results?browse=1' }
     ], adminSocialLinks: initialSocialLinks, adminSocialFaqs: initialSocialFaqs }, categories: PL.CATEGORIES.slice(), templates: [
       { id: 'tpl1', name: 'Application received', subject: 'We received your application', body: 'Hi {{name}}, your application for {{job}} has been received.' },
       { id: 'tpl2', name: 'Interview invitation', subject: 'Interview scheduled for {{job}}', body: 'Hi {{name}}, your interview is scheduled on {{date}} at {{time}}.' },
@@ -198,14 +198,14 @@
     ];
 
     /* ---- news ---- */
-    const N = (id, title, cat, d, sponsored, summary, body) => ({ id, title, category: cat, createdAt: ago(d), sponsored, summary, body, source: sponsored ? 'Sponsored content' : 'PharmaLinkIn Editorial (demo)' });
+    const N = (id, title, cat, d, sponsored, summary, body, image = '') => ({ id, title, category: cat, createdAt: ago(d), sponsored, summary, body, image, source: sponsored ? 'Sponsored content' : 'PharmaLinkIn Editorial (demo)' });
     s.news = [
-      N('n1', 'Digital documentation is reshaping GMP audit readiness', 'Manufacturing', 1, false, 'Demo article: why paperless batch records are becoming the norm in oral solid dosage plants.', ['This is illustrative demo editorial content for the prototype.', 'Plants adopting electronic batch records report faster review cycles and fewer transcription errors, although validation effort remains significant.', 'Quality leaders advise starting with a single line, defining data-integrity controls early and training operators before go-live.']),
-      N('n2', 'What clinical research associates should know about decentralised trials', 'Clinical Trials', 2, false, 'Demo article on remote monitoring skills and hybrid trial models.', ['Illustrative demo content.', 'Decentralised and hybrid trial elements bring new responsibilities for monitors, from remote source data review to vendor oversight.', 'Professionals can build confidence through ICH-GCP refreshers and hands-on EDC training.']),
-      N('n3', 'Regulatory affairs: preparing a clean CTD Module 3', 'Regulatory', 3, false, 'Demo checklist-style piece for CMC authors.', ['Illustrative demo content.', 'A well structured Module 3 reduces review queries. Align specifications, stability data and justification sections early.', 'Use version-controlled templates and an internal peer-review step before submission.']),
-      N('n4', 'Career guide: moving from Medical Representative to Area Sales Manager', 'Careers', 4, false, 'Demo career article on skills, mentoring and territory results.', ['Illustrative demo content.', 'Managers look for consistent target delivery, coaching potential and analytical thinking.', 'Seek stretch assignments such as mentoring new joiners and leading product launches in your territory.']),
-      N('n5', 'Pharmacovigilance case processing: automation and the human reviewer', 'Technology', 6, false, 'Demo piece on assisted coding and quality review.', ['Illustrative demo content.', 'Automation can speed up intake and coding, but trained safety professionals remain essential for medical review and quality control.']),
-      N('n6', 'Upskill in Clinical Research – certification programme (Sponsored)', 'Careers', 2, true, 'Sponsored by Praxis Medical Education. A demo programme listing for aspiring clinical research professionals.', ['This is a sponsored article. It is a demo advertisement and not editorial content.', 'The programme outline, schedule and fees are illustrative values only.']),
+      N('n1', 'Digital documentation is reshaping GMP audit readiness', 'Manufacturing', 1, false, 'Demo article: why paperless batch records are becoming the norm in oral solid dosage plants.', ['This is illustrative demo editorial content for the prototype.', 'Plants adopting electronic batch records report faster review cycles and fewer transcription errors, although validation effort remains significant.', 'Quality leaders advise starting with a single line, defining data-integrity controls early and training operators before go-live.'], 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=900&q=85'),
+      N('n2', 'What clinical research associates should know about decentralised trials', 'Clinical Trials', 2, false, 'Demo article on remote monitoring skills and hybrid trial models.', ['Illustrative demo content.', 'Decentralised and hybrid trial elements bring new responsibilities for monitors, from remote source data review to vendor oversight.', 'Professionals can build confidence through ICH-GCP refreshers and hands-on EDC training.'], 'https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?auto=format&fit=crop&w=900&q=85'),
+      N('n3', 'Regulatory affairs: preparing a clean CTD Module 3', 'Regulatory', 3, false, 'Demo checklist-style piece for CMC authors.', ['Illustrative demo content.', 'A well structured Module 3 reduces review queries. Align specifications, stability data and justification sections early.', 'Use version-controlled templates and an internal peer-review step before submission.'], 'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=900&q=85'),
+      N('n4', 'Career guide: moving from Medical Representative to Area Sales Manager', 'Careers', 4, false, 'Demo career article on skills, mentoring and territory results.', ['Illustrative demo content.', 'Managers look for consistent target delivery, coaching potential and analytical thinking.', 'Seek stretch assignments such as mentoring new joiners and leading product launches in your territory.'], 'https://images.unsplash.com/photo-1584515933487-779824d29309?auto=format&fit=crop&w=900&q=85'),
+      N('n5', 'Pharmacovigilance case processing: automation and the human reviewer', 'Technology', 6, false, 'Demo piece on assisted coding and quality review.', ['Illustrative demo content.', 'Automation can speed up intake and coding, but trained safety professionals remain essential for medical review and quality control.'], 'https://images.unsplash.com/photo-1559757175-0eb30cd8c063?auto=format&fit=crop&w=900&q=85'),
+      N('n6', 'Upskill in Clinical Research – certification programme (Sponsored)', 'Careers', 2, true, 'Sponsored by Praxis Medical Education. A demo programme listing for aspiring clinical research professionals.', ['This is a sponsored article. It is a demo advertisement and not editorial content.', 'The programme outline, schedule and fees are illustrative values only.'], 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=900&q=85'),
       N('n7', 'Supply-chain resilience for temperature-sensitive medicines', 'Market', 8, false, 'Demo article on cold-chain planning and supplier diversification.', ['Illustrative demo content.', 'Planners combine safety stock, qualified alternate suppliers and monitoring technology to protect product integrity.']),
       N('n8', 'Policy watch: what employers should track this quarter', 'Policy', 9, false, 'Demo summary of compliance topics for pharma employers.', ['Illustrative demo content, not legal advice.', 'Employers should monitor licensing renewals, labelling updates and data-protection obligations.'])
     ];
@@ -330,6 +330,20 @@
       }
       if (!['carousel', 'fixed'].includes(this.s.settings.jobBannerMode)) this.s.settings.jobBannerMode = 'carousel';
       if (!Array.isArray(this.s.settings.jobBanners)) this.s.settings.jobBanners = seed().settings.jobBanners;
+      else {
+        const seededBanners = seed().settings.jobBanners;
+        this.s.settings.jobBanners = this.s.settings.jobBanners.map((banner, index) => Object.assign({}, seededBanners[index] || banner, banner, { image: banner.image || (seededBanners[index] || {}).image }));
+      }
+      const seededNews = seed().news;
+      if (Array.isArray(this.s.news)) {
+        const seededById = new Map(seededNews.map(article => [article.id, article]));
+        this.s.news = this.s.news.map(article => {
+          const seeded = seededById.get(article.id);
+          return seeded ? Object.assign({}, seeded, article, { image: seeded.image }) : article;
+        });
+      } else {
+        this.s.news = seededNews;
+      }
       this.s.users.forEach(x => {
         if (x.id === 'u1') {
           if (x.name === 'Aarav Mehta') { x.name = 'Mohit Bhati'; Object.assign(x.profile, demoProfile(x.profile)); }

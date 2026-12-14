@@ -22,7 +22,8 @@
   function releaseScheduled() {
     const now = new Date(); const today = now.toISOString().slice(0, 10); let n = 0;
     db().jobs.forEach(j => {
-      if (j.status === 'Scheduled' && j.scheduleMinDate && j.scheduleMinDate <= today) { j.status = 'Published'; j.publishedAt = j.scheduleMinDate; n++; }
+      const scheduledAt = j.publishAt ? new Date(j.publishAt).getTime() : j.scheduleDate ? new Date(`${j.scheduleDate}T${j.scheduleTime || '00:00'}:00`).getTime() : j.scheduleMinDate ? new Date(`${j.scheduleMinDate}T00:00:00`).getTime() : 0;
+      if (j.status === 'Scheduled' && scheduledAt && scheduledAt <= now.getTime()) { j.status = 'Published'; j.publishedAt = new Date(scheduledAt).toISOString(); n++; }
       if (j.status === 'Published' && j.scheduleMaxDate && j.scheduleMaxDate < today) { j.status = 'Closed'; n++; }
     });
     if (n) PL.store.save();
@@ -70,10 +71,45 @@
   reg('/employer/jobs', (ctx, u) => {
     releaseScheduled(); const v = PL.vf('ejobs', { tab: 'All', page: 1 }), all = PL.q.myJobs(u.id);
     const tabs = ['All', 'Published', 'Scheduled', 'Pending Approval', 'Draft', 'Paused', 'Closed', 'Rejected', 'Expired'];
+    const tabItems = tabs.map(tab => ({ id: tab, label: tab, count: tab === 'All' ? all.length : all.filter(j => j.status === tab).length }));
     const list = all.filter(j => v.tab === 'All' || j.status === v.tab).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), pg = ui().paginate(list, v.page, 10);
-    return `${ui().pageHead('Manage jobs', `<a class="btn" href="#/employer/jobs/new">${I('plus', 16)} Post a job</a>`)}${ui().tabs(tabs, v.tab, 'ejobs')}
-      ${ui().table({ cols: [{ label: 'Job', render: j => `<a class="bold" href="#/employer/jobs/${j.id}/edit">${E(j.title)}</a><div class="xs muted">${E(j.location)} · ${E(j.type)}</div>` }, { label: 'Status', render: j => ui().badge(j.status) + (j.status === 'Scheduled' ? `<div class="xs muted">${pubFmt(j.publishAt)}</div>` : '') + (j.status === 'Rejected' && j.rejectionReason ? `<div class="xs muted">${E(j.rejectionReason)}</div>` : '') }, { label: 'Applicants', render: j => `<a href="#/employer/applicants?job=${j.id}">${PL.q.myApps(u.id).filter(a => a.jobId === j.id).length}</a>` }, { label: 'Views', render: j => j.views }, { label: 'Closes', render: j => F().date(j.closingDate) },
-        { label: '', render: j => ui().menu([{ label: 'Edit', href: '/employer/jobs/' + j.id + '/edit', icon: 'edit' }, ...(PH() ? [] : [{ label: 'Preview', href: '/jobs/' + j.id, icon: 'eye' }]), { label: 'Duplicate', action: 'job-dup', data: { id: j.id }, icon: 'copy' }].concat(j.status === 'Published' ? [{ label: 'Pause', action: 'job-status', data: { id: j.id, s: 'Paused' }, icon: 'pause' }] : []).concat(['Paused', 'Draft', 'Scheduled'].includes(j.status) ? [{ label: j.status === 'Paused' ? 'Resume' : 'Publish now', action: 'job-status', data: { id: j.id, s: 'Published' }, icon: 'play' }] : []).concat(['Published', 'Paused'].includes(j.status) ? [{ label: 'Close job', action: 'job-status', data: { id: j.id, s: 'Closed' }, icon: 'x' }] : []).concat([{ label: 'Delete', action: 'job-del', data: { id: j.id }, icon: 'trash', danger: true }]), { label: 'Job actions', align: 'right' }) }], rows: pg.items, empty: 'No jobs in this status.' })}${ui().pager({ total: list.length, page: pg.page, per: 10, scope: 'ejobs' })}`;
+    const published = all.filter(j => j.status === 'Published').length, scheduled = all.filter(j => j.status === 'Scheduled').length, drafts = all.filter(j => j.status === 'Draft').length;
+    const applicants = PL.q.myApps(u.id).length, views = all.reduce((sum, j) => sum + (+j.views || 0), 0);
+    const actionMenu = j => ui().menu([
+      { label: 'Edit', href: '/employer/jobs/' + j.id + '/edit', icon: 'edit' },
+      ...(PH() ? [] : [{ label: 'Preview', href: '/jobs/' + j.id, icon: 'eye' }]),
+      { label: 'Duplicate', action: 'job-dup', data: { id: j.id }, icon: 'copy' },
+      ...(j.status === 'Published' ? [{ label: 'Pause', action: 'job-status', data: { id: j.id, s: 'Paused' }, icon: 'pause' }] : []),
+      ...(['Paused', 'Draft', 'Scheduled'].includes(j.status) ? [{ label: j.status === 'Paused' ? 'Resume' : 'Publish now', action: 'job-status', data: { id: j.id, s: 'Published' }, icon: 'play' }] : []),
+      ...(['Published', 'Paused'].includes(j.status) ? [{ label: 'Close job', action: 'job-status', data: { id: j.id, s: 'Closed' }, icon: 'x' }] : []),
+      { label: 'Delete', action: 'job-del', data: { id: j.id }, icon: 'trash', danger: true }
+    ], { label: 'Job actions', align: 'right' });
+    const mobileCards = pg.items.map(j => {
+      const jobApplicants = PL.q.myApps(u.id).filter(a => a.jobId === j.id).length;
+      const schedule = j.status === 'Scheduled' && j.publishAt ? pubFmt(j.publishAt) : '';
+      const rejection = j.status === 'Rejected' && j.rejectionReason ? `<p class="ej-card-note">${E(j.rejectionReason)}</p>` : '';
+      return `<article class="ej-card">
+        <div class="ej-card-head"><div class="ej-card-status">${ui().badge(j.status)}</div>${actionMenu(j)}</div>
+        <a class="ej-card-title" href="#/employer/jobs/${j.id}/edit">${E(j.title)}</a>
+        <p class="ej-card-meta">${I('pin', 14)} ${E(j.location || 'Location not set')} <span>•</span> ${E(j.type || 'Full-time')}</p>
+        ${schedule ? `<p class="ej-card-schedule">${I('calendar', 14)} Goes live ${E(schedule)}</p>` : ''}
+        ${rejection}
+        <div class="ej-card-metrics">
+          <a href="#/employer/applicants?job=${j.id}"><b>${jobApplicants}</b><span>Applicants</span></a>
+          <div><b>${j.views || 0}</b><span>Views</span></div>
+          <div><b>${j.closingDate ? F().date(j.closingDate) : '—'}</b><span>Closes</span></div>
+        </div>
+        <div class="ej-card-actions"><a class="btn btn-secondary btn-sm" href="#/employer/jobs/${j.id}/edit">${I('edit', 15)} Edit job</a><a class="btn btn-sm" href="#/employer/applicants?job=${j.id}">${I('users', 15)} Applicants</a></div>
+      </article>`;
+    }).join('');
+    return `<div class="ej-page">${ui().pageHead('Manage jobs', `<a class="btn ej-post-btn" href="#/employer/jobs/new">${I('plus', 16)} Post a job</a>`, 'Create, track, and manage every vacancy.') }
+      <div class="ej-summary" aria-label="Job overview">
+        <div><span>Published</span><b>${published}</b></div>        <div><span>Scheduled</span><b>${scheduled}</b></div><div><span>Drafts</span><b>${drafts}</b></div><div><span>Applicants</span><b>${applicants}</b></div>
+      </div>
+      ${ui().tabs(tabItems, v.tab, 'ejobs')}
+      <div class="ej-desktop">${ui().table({ cols: [{ label: 'Job', render: j => `<a class="bold" href="#/employer/jobs/${j.id}/edit">${E(j.title)}</a><div class="xs muted">${E(j.location)} · ${E(j.type)}</div>` }, { label: 'Status', render: j => ui().badge(j.status) + (j.status === 'Scheduled' ? `<div class="xs muted">${pubFmt(j.publishAt)}</div>` : '') + (j.status === 'Rejected' && j.rejectionReason ? `<div class="xs muted">${E(j.rejectionReason)}</div>` : '') }, { label: 'Applicants', render: j => `<a href="#/employer/applicants?job=${j.id}">${PL.q.myApps(u.id).filter(a => a.jobId === j.id).length}</a>` }, { label: 'Views', render: j => j.views }, { label: 'Closes', render: j => F().date(j.closingDate) }, { label: '', render: actionMenu, align: 'right' }], rows: pg.items, empty: 'No jobs in this status.' })}</div>
+      <div class="ej-mobile">${mobileCards || '<div class="ej-empty"><h3>No jobs in this status</h3><p>Post a vacancy or choose another status.</p><a class="btn" href="#/employer/jobs/new">Post a job</a></div>'}</div>
+      ${ui().pager({ total: list.length, page: pg.page, per: 10, scope: 'ejobs' })}</div>`;
   }, 'Manage jobs');
 
   function publishCheck(u, j) {
@@ -99,13 +135,13 @@
   PL.act('job-dup', d => { const j = JSON.parse(JSON.stringify(PL.q.job(d.id))); j.id = PL.store.id('j'); j.title += ' (Copy)'; j.status = 'Draft'; j.views = 0; j.featured = false; j.createdAt = F().iso(); db().jobs.unshift(j); PL.store.save(); ui().toast('Duplicated as draft'); PL.rerender(); });
   PL.act('job-del', async d => { if (!(await ui().confirm({ title: 'Delete this job?', message: 'Applications for it will remain on record.', confirmText: 'Delete', danger: true }))) return; db().jobs = db().jobs.filter(j => j.id !== d.id); PL.store.save(); ui().toast('Job deleted'); PL.rerender(); });
 
-  /* ---------- three-step job-posting flow ---------- */
+  /* ---------- four-step job-posting flow ---------- */
   const JOB_STEPS = ['Basic Job Details', 'Title, Description & Contact', 'Preview & Publish'];
   const lines = t => (t || '').split('\n').map(s => s.trim()).filter(Boolean);
-  const defaultJob = () => ({ title: '', department: 'Medical Representative', divisionName: '', specialization: '', type: 'Full-time', workMode: 'On-site', vacancies: 1, city: '', state: '', locations: [], location: '', pinCode: '', currency: 'INR', salaryRange: '2-5', experienceRange: '1-3', qualification: '', expMin: 1, expMax: 3, salMin: 2, salMax: 5, salaryPeriod: 'LPA', skills: [], responsibilities: [], benefits: [], preferred: '', incentives: '', travel: '', description: '', descriptionAI: false, descriptionMode: 'ai', questions: [], closingDate: '', banner: '', industryType: PL.JOB_INDUSTRY, contacts: [{ name: '', phone: '', phoneType: 'Call', alternatePhone: '', alternatePhoneType: 'Call', email: '', showPhone: false, showAlternatePhone: false, showEmail: false }], contactName: '', contactEmail: '', contactPhone: '', alternateContactName: '', alternateContactPhone: '', alternateContactPhone2: '', alternateContactEmail: '', contactVisibility: { email: false, phone: false, toggle: false, showContact: true }, alternateContacts: [], freeApply: false, scheduleEnabled: false, scheduleAttachment: '', attachments: [], scheduleMinDate: '', scheduleMaxDate: '', publishAt: '', featured: false, paidJob: false, paidAmount: 0, externalApplyUrl: '', customJobSlug: '' });
+  const defaultJob = () => ({ title: '', department: 'Medical Representative', divisionName: '', specialization: '', type: 'Full-time', workMode: 'On-site', vacancies: 1, city: '', state: '', locations: [], location: '', pinCode: '', currency: 'INR', salaryRange: '2-5', experienceRange: '1-3', qualification: '', degree: '', companyLogoUrl: '', companyWebsite: '', expMin: 1, expMax: 3, salMin: 2, salMax: 5, salaryPeriod: 'LPA', skills: [], responsibilities: [], benefits: [], preferred: '', incentives: '', travel: '', description: '', descriptionAI: false, descriptionMode: 'ai', questions: [], closingDate: '', banner: '', industryType: PL.JOB_INDUSTRY, contacts: [{ name: '', phone: '', phoneType: 'Call', alternatePhone: '', alternatePhoneType: 'Call', email: '', showPhone: false, showAlternatePhone: false, showEmail: false }], contactName: '', contactEmail: '', contactPhone: '', alternateContactName: '', alternateContactPhone: '', alternateContactPhone2: '', alternateContactEmail: '', contactVisibility: { email: false, phone: false, toggle: false, showContact: true }, alternateContacts: [], freeApply: false, scheduleEnabled: false, scheduleAttachment: '', attachments: [], scheduleDate: '', scheduleTime: '', scheduleMinDate: '', scheduleMaxDate: '', publishAt: '', featured: false, paidJob: false, paidAmount: 0, externalApplyUrl: '', customJobSlug: '' });
   const salaryBands = { '0-2': [0, 2], '2-5': [2, 5], '5-7': [5, 7] };
   const experienceBands = { '1-3': [1, 3], '5-7': [5, 7] };
-  const descriptionInputs = d => JSON.stringify([d.companyName, d.department, d.divisionName, d.specialization, d.locations, d.city, d.state, d.location, d.type, d.workMode, d.currency, d.salaryRange, d.salMin, d.salMax, d.experienceRange, d.expMin, d.expMax]);
+  const descriptionInputs = d => JSON.stringify([d.companyName, d.department, d.divisionName, d.specialization, d.locations, d.city, d.state, d.location, d.type, d.workMode, d.currency, d.salaryRange, d.salMin, d.salMax, d.experienceRange, d.expMin, d.expMax, d.qualification, d.degree]);
   function normalizeContacts(d, u, stored = true) {
     const source = stored ? d : Object.assign({}, d, { contacts: undefined });
     const contacts = PL.q.jobContacts(source, true);
@@ -196,7 +232,7 @@
   }
   function stepOneComplete(w) {
     const d = w.d;
-    return !!d.department && !!(d.locations && d.locations.length) && !!d.type && !!d.workMode;
+    return !!(d.companyId || (d.companyName || '').trim()) && !!d.department && !!(d.locations && d.locations.length) && !!(d.state || '').trim() && !!d.type && !!d.workMode;
   }
   function ready(w, step) {
     const d = w.d;
@@ -205,6 +241,8 @@
       const contactsValid = (d.contacts || []).every(c => (!c.showPhone || /^[+\d][\d\s()-]{8,18}$/.test(c.phone || '')) && (!c.showAlternatePhone || /^[+\d][\d\s()-]{8,18}$/.test(c.alternatePhone || '')) && (!c.showEmail || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c.email || '')) && (!(c.showPhone || c.showAlternatePhone || c.showEmail) || !!(c.name || '').trim()));
       return !!(d.title || '').trim() && !!(d.description || '').trim() && d.description.trim().length >= 30 && contactsValid && (d.descriptionMode === 'manual' || (d.descriptionAI && w.descriptionFingerprint === descriptionInputs(d)));
     }
+    if (step === 2) return ready(w, 0) && ready(w, 1) && (!d.scheduleEnabled || (!!d.scheduleDate && !!d.scheduleTime));
+    if (step === 3) return ready(w, 0) && ready(w, 1) && (!d.scheduleEnabled || (!!d.scheduleDate && !!d.scheduleTime));
     return ready(w, 0) && ready(w, 1);
   }
   function suggestedTitle(d) {
@@ -226,12 +264,15 @@
         ? `$${d.salMin}–${d.salMax || d.salMin}`
         : `${d.currency || ''} ${d.salMin}–${d.salMax || d.salMin}`;
     const pay = d.salMin !== '' && d.salMin != null ? `The indicated compensation is ${salaryLabel}.` : 'Compensation details can be shared during the hiring process.';
+    const education = [d.degree, d.qualification].filter(Boolean).join(' / ');
+    const educationLine = education ? `Preferred education: ${education}.` : '';
     const title = d.title.trim() || suggestedTitle(d) || d.department || 'Open role';
     const locations = (d.locations && d.locations.length ? d.locations : [d.location || d.city].filter(Boolean)).join(', ') || 'a location to be confirmed';
     const division = d.divisionName ? ` in the ${d.divisionName}${/division$/i.test(d.divisionName) ? '' : ' division'}` : '';
     return [
       `${title} at ${d.companyName || (d.companyId && PL.q.company(d.companyId) || {}).name || 'the hiring company'}. This ${d.type.toLowerCase()} ${d.department} role${division}${d.specialization ? ` focused on ${d.specialization}` : ''} is based in ${locations} (${d.workMode.toLowerCase()}). The successful candidate will contribute to the team’s objectives while following applicable pharmaceutical quality, safety, and compliance practices.`,
       `Key responsibilities:\n${duties.map(item => `• ${item}`).join('\n')}`,
+      educationLine,
       pay
     ].join('\n\n');
   }
@@ -274,11 +315,14 @@
           ? `$${d.salMin} – $${d.salMax || d.salMin}`
           : `${d.currency || ''} ${d.salMin} – ${d.salMax || d.salMin}`
       : 'Not disclosed';
-    return `<section class="jb-post-preview"><div class="jb-post-company">${c ? ui().logo(c, 48) : ''}<div><h2>${E(d.title)}</h2><b>${E(companyName || 'Confidential Employer')}</b></div></div>
+    const banner = d.banner
+      ? `<div class="jb-preview-banner has-image"><img src="${E(d.banner)}" alt="Uploaded job banner"></div>`
+      : '<div class="jb-preview-banner">PharmaLinkIn Job Preview</div>';
+    return `<section class="jb-post-preview">${banner}<div class="jb-post-company">${c ? ui().logo(c, 48) : ''}<div><h2>${E(d.title)}</h2><b>${E(companyName || 'Confidential Employer')}</b></div></div>
       <p class="muted">${E(d.department)}${d.divisionName ? ` · ${E(d.divisionName)}` : ''}${d.specialization ? ` · ${E(d.specialization)}` : ''} · ${E(locations)}${d.pinCode ? ` · PIN ${E(d.pinCode)}` : ''} · ${E(d.type)} · ${E(d.workMode)}</p>
       <div class="jb-post-preview-facts"><span><b>Salary:</b> ${E(salary)}</span><span><b>Experience:</b> ${E(d.expMin !== '' && d.expMax !== '' && d.expMin != null && d.expMax != null ? `${d.expMin}–${d.expMax} Years` : 'Not specified')}</span><span><b>Industry:</b> ${E(PL.JOB_INDUSTRY)}</span></div>
       <div class="jb-post-preview-description">${E(d.description)}</div>
-      <h3>Contact details</h3>${contacts || '<p class="muted">No contact details will be shown; candidates apply through PharmaLinkIn.</p>'}
+      ${contacts ? '<h3>Contact details</h3>' + contacts : ''}
       ${(d.attachments || []).length ? `<h3>Attachments</h3><div class="jb-attachment-list">${attachments}</div>` : ''}
       ${d.externalApplyUrl ? `<p class="small"><b>External application:</b> <a href="${E(d.externalApplyUrl)}" target="_blank" rel="noopener noreferrer">${E(d.externalApplyUrl)}</a></p>` : '<p class="small"><b>Apply button:</b> PharmaLinkIn application form</p>'}
       ${d.customJobSlug ? `<p class="small"><b>Custom job link:</b> #/job/${E(d.customJobSlug)}</p>` : ''}</section>`;
@@ -408,60 +452,78 @@
       const specialityOptions = [{ v: '', l: 'Select speciality' }].concat(PL.SPECIALITIES.map(value => ({ v: value, l: value })));
       const categoryOptions = PL.CATEGORIES.concat(w.editId && d.department && !PL.CATEGORIES.includes(d.department) ? [d.department] : []).map(value => `<option value="${E(value)}"></option>`).join('');
       body = `<div class="jb-client-step1">
-        ${u.role !== 'admin' && d.companyId && PL.q.company(d.companyId) ? `<div class="field"><label>Company</label><div class="jb-company-value">${ui().logo(PL.q.company(d.companyId), 38)}<b>${E(PL.q.company(d.companyId).name)}</b></div></div>` : u.role !== 'admin' && w.companyAutofilled ? `<div class="field"><label>Company</label><div class="jb-company-value"><b>${E(d.companyName)}</b><small class="help">From your registered profile</small></div></div>` : `${f('companyName', 'Company', { value: d.companyName || '', attrs: 'list="jb-company-options"', autocomplete: 'organization', placeholder: 'Select or enter a company' })}<datalist id="jb-company-options">${companyOptions}</datalist>`}
+        ${u.role !== 'admin' && d.companyId && PL.q.company(d.companyId) ? `<div class="field"><label>Company <span class="req" aria-hidden="true">*</span></label><div class="jb-company-value">${ui().logo(PL.q.company(d.companyId), 38)}<b>${E(PL.q.company(d.companyId).name)}</b></div></div>` : u.role !== 'admin' && w.companyAutofilled ? `<div class="field"><label>Company <span class="req" aria-hidden="true">*</span></label><div class="jb-company-value"><b>${E(d.companyName)}</b><small class="help">From your registered profile</small></div></div>` : `${f('companyName', 'Company', { required: true, value: d.companyName || '', attrs: 'list="jb-company-options"', autocomplete: 'organization', placeholder: 'Select or enter a company' })}<datalist id="jb-company-options">${companyOptions}</datalist>`}
         ${f('department', 'Job Category', { required: true, attrs: 'list="jb-category-options"', autocomplete: 'off', placeholder: 'Search job categories' })}<datalist id="jb-category-options">${categoryOptions}</datalist>
         ${f('divisionName', 'Division Name', { type: 'select', options: divisionOptions })}
         ${f('specialization', 'Segment / Speciality', { type: 'select', options: specialityOptions })}
         <div class="field full jb-locations-field"><label for="job-location-entry">Locations <span class="req" aria-hidden="true">*</span></label><div class="jb-location-entry"><input id="job-location-entry" name="locationEntry" list="jb-location-options" autocomplete="off" placeholder="Search or enter a city or area" aria-label="Enter a location"><button class="btn btn-secondary" type="button" data-action="job-location-add" aria-label="Add location">Add</button><datalist id="jb-location-options">${locationSuggestions.map(location => `<option value="${E(location)}"></option>`).join('')}</datalist></div><div class="jb-location-chips">${locationChips || '<span class="small muted">Add one or more locations. The first is primary.</span>'}</div><small class="help">The first location is primary. Add or remove locations as needed.</small></div>
-        ${f('state', 'State (Auto-filled)', { placeholder: 'Select a city to auto-fill state' })}
+        ${f('state', 'State (Auto-filled)', { required: true, placeholder: 'Select a city to auto-fill state' })}
         ${f('pinCode', 'PIN Code (Auto-filled / Editable)', { type: 'text', placeholder: 'Enter PIN or postal code', attrs: 'maxlength="12" inputmode="text"', pattern: '[0-9A-Za-z\\- ]{3,12}', help: `<span class="jb-pin-status" role="status" aria-live="polite">${E(w.pinLookupStatus || 'For Indian locations, a postal lookup suggests an exact-match PIN; verify or edit. Enter other postal codes manually.')}</span>` })}
         <div class="field full jb-salary-group"><div class="jb-salary-grid">${f('currency', 'Currency', { type: 'select', options: [{ v: 'INR', l: 'INR (₹)' }, { v: 'USD', l: 'USD ($)' }, { v: 'EUR', l: 'EUR (€)' }, { v: 'GBP', l: 'GBP (£)' }] })}${f('salaryRange', 'Salary Range', { type: 'select', value: d.salaryRange || '', options: [{ v: '', l: 'Select salary range' }, { v: '0-2', l: '0–2 LPA' }, { v: '2-5', l: '2–5 LPA' }, { v: '5-7', l: '5–7 LPA' }] })}</div><small class="help">Select a salary range and currency.</small></div>
         ${f('experienceRange', 'Experience', { type: 'select', options: [{ v: '', l: 'Select experience' }, { v: '1-3', l: '1–3 Years' }, { v: '5-7', l: '5–7 Years' }] })}
         ${f('type', 'Employment Type', { type: 'select', options: PL.JOB_TYPES, required: true })}
-        ${f('workMode', 'Workplace Type', { type: 'select', options: workModes, required: true })}
-        <div class="jb-step1-ai"><p>Choose how to create the job description on the next step.</p><div class="jb-step1-ai-actions"><button class="btn" type="button" data-action="job-start" data-mode="ai" ${!stepOneComplete(w) || w.generatingContent ? 'disabled' : ''}>${I('zap', 18)} Write Job with AI</button>${u.role === 'admin' ? `<button class="btn btn-secondary" type="button" data-action="job-start" data-mode="manual" ${!stepOneComplete(w) || w.generatingContent ? 'disabled' : ''}>${I('edit', 16)} Write Your Own</button>` : ''}</div><small class="small muted">AI drafts use this demo's local generation logic, not a production AI service.</small></div>
+        ${f('workMode', 'Work Mode', { type: 'select', options: workModes, required: true })}
+        <details class="jb-step1-more"><summary>More Fields</summary><div class="jb-step1-more-grid">
+          ${f('qualification', 'Education', { type: 'select', value: d.qualification || '', options: [{ v: '', l: 'Select education' }].concat(PL.QUALS.map(value => ({ v: value, l: value }))) })}
+          ${f('degree', 'Degree', { value: d.degree || '', placeholder: 'e.g. B.Pharm, MBA' })}
+          ${f('companyLogoUrl', 'Company Logo URL', { type: 'url', value: d.companyLogoUrl || '', placeholder: 'https://example.com/logo.png' })}
+          ${f('companyWebsite', 'Company Website', { type: 'url', value: d.companyWebsite || '', placeholder: 'https://example.com' })}
+        </div></details>
+        <div class="jb-step1-ai"><p>Choose how to create the job description on the next step.</p><div class="jb-step1-ai-actions"><button class="btn" type="button" data-action="job-start" data-mode="ai" ${!stepOneComplete(w) || w.generatingContent ? 'disabled' : ''}>${I('zap', 18)} Write Job with AI</button><button class="btn btn-secondary" type="button" data-action="job-start" data-mode="manual" ${!stepOneComplete(w) || w.generatingContent ? 'disabled' : ''}>${I('edit', 16)} Write Your Own</button></div><small class="small muted">AI drafts use this demo's local generation logic, not a production AI service.</small></div>
       </div>${w.generatingContent ? '<p class="jb-ai-status" role="status">Preparing your job title and description…</p>' : w.descriptionStatus === 'error' ? `<p class="err jb-ai-error" role="alert">${E(w.descriptionError || 'Could not generate the initial description. Please retry.')}</p>` : ''}`;
     }
     if (s === 1) body = `<div class="jb-description-step">
-      <section class="jb-posting-section"><div class="jb-title-heading"><h3>Job Title</h3><button class="btn btn-secondary btn-sm jb-title-ai" type="button" data-action="job-title-ai">${I('zap', 15)} Write with AI</button></div>${f('title', 'Edit suggested job title', { required: true })}<p class="small muted">Suggested from company, job category, and location. You can edit it or request another local demo suggestion.</p></section>
-      <section class="jb-posting-section"><h3>Job Description</h3>
+      <section class="jb-posting-section jb-banner-section"><h3>Banner</h3><div class="jb-banner-preview ${d.banner ? 'has-image' : ''}">${d.banner ? `<img src="${E(d.banner)}" alt="Job banner preview">` : '<span class="jb-banner-empty">White default banner area</span>'}</div><div class="row jb-banner-actions"><button type="button" class="btn btn-secondary btn-sm" data-action="job-banner">${d.banner ? 'Change banner' : 'Upload banner'}</button>${d.banner ? '<button type="button" class="btn btn-secondary btn-sm" data-action="job-banner-remove">Remove banner</button>' : ''}</div></section>
+      <section class="jb-posting-section"><div class="jb-title-heading"><h3>Job Title</h3><button class="btn btn-secondary btn-sm jb-title-ai" type="button" data-action="job-title-ai">${I('zap', 15)} Rewrite with AI</button></div>${f('title', 'Edit suggested job title', { required: true })}<p class="small muted">Suggested from company, job category, and location. You can edit it or request another local demo suggestion.</p></section>
+      <section class="jb-posting-section"><div class="jb-description-heading"><h3>Job Description</h3><div class="row" style="gap:6px"><button type="button" class="btn btn-secondary btn-sm" data-action="job-description-edit">${I('edit', 14)} Edit</button><button type="button" class="btn btn-secondary btn-sm" data-action="job-description-edit" aria-label="Open full job description editor">+</button></div></div>
         <p class="small muted">Write a clear description. Draft starts from Step 1 details; Rewrite polishes the text in the editor.</p>
         ${w.descriptionStatus === 'loading' ? `<p class="jb-ai-status" role="status">${I('zap', 16)} Generating job description…</p>` : ''}
         ${w.descriptionStatus === 'error' ? `<p class="err jb-ai-error" role="alert">${E(w.descriptionError || 'Description generation failed. Please retry.')}</p>` : ''}
-        <div class="jb-description-editor"><textarea class="jb-admin-description" name="description" maxlength="2000" minlength="30" rows="10" required aria-label="Job description" ${w.descriptionStatus === 'loading' ? 'disabled' : ''}>${E(d.description || '')}</textarea>
+        <div class="jb-description-editor"><div class="jb-description-toolbar" aria-label="Description formatting"><button type="button" data-action="job-description-format" data-format="bold" aria-label="Bold"><b>B</b></button><button type="button" data-action="job-description-format" data-format="italic" aria-label="Italic"><i>I</i></button><button type="button" data-action="job-description-format" data-format="number" aria-label="Numbered list">${I('list', 16)} 1.</button><button type="button" data-action="job-description-format" data-format="bullet" aria-label="Bullet list">${I('list', 16)} •</button></div><textarea class="jb-admin-description" name="description" maxlength="2000" minlength="30" rows="10" required aria-label="Job description" ${w.descriptionStatus === 'loading' ? 'disabled' : ''}>${E(d.description || '')}</textarea>
           <div class="jb-description-editor-foot"><div class="jb-ai-count"><span>${(d.description || '').length} / 2000</span><span>${d.descriptionAI ? 'Generated in this demo · editable' : 'Your description · editable'}</span></div>
             <div class="row jb-description-actions"><button class="btn" type="button" data-action="job-description-draft" ${w.descriptionStatus === 'loading' ? 'disabled' : ''}>${I('zap', 18)} Draft with AI</button>
             <button class="btn btn-secondary" type="button" data-action="job-description-rewrite" ${w.descriptionStatus === 'loading' || !(d.description || '').trim() ? 'disabled' : ''}>${I('refresh', 16)} Rewrite with AI</button>
-            ${u.role === 'admin' ? `<button class="btn btn-secondary" type="button" data-action="job-description-mode" data-mode="manual">${I('edit', 16)} Write Your Own</button>` : ''}</div></div></div>
+            <button class="btn btn-secondary" type="button" data-action="job-description-mode" data-mode="manual">${I('edit', 16)} Write Your Own</button></div></div></div>
         <p class="small muted">AI options use local demo logic and are not connected to a production AI service. Contact details are excluded.</p>
       </section>
       <section class="jb-posting-section jb-contact-step"><div class="jb-contact-section-head"><div><h3>Contact Details</h3><p class="small muted">Choose which contact details candidates can see.</p></div><label class="jb-show-contact-toggle"><input type="checkbox" name="showContactDetails" ${d.contactVisibility.showContact !== false ? 'checked' : ''}><span>Show contact details to candidates</span></label></div>
         ${contactsMarkup}<button type="button" class="btn btn-secondary jb-add-contact" data-action="job-contact-add">${I('plus', 16)} Add More Contact</button>
-      </section></div>`;
+      </section><div class="jb-policy-links">By continuing, you agree to <a href="#/page/terms">Terms &amp; Conditions</a>, <a href="#/page/disclaimer">Disclaimer</a>, and <a href="#/page/privacy">Privacy Policy</a>.</div></div>`;
     if (s === 2) {
       const err = publishCheck(u, d);
       const adminOnly = u.role === 'admin';
       body = `${err ? ui().notice(E(err), 'err') : ''}
         <div class="jb-verification-info">${I('shield', 26)}<div><b>Preview &amp; Publish</b><small>Review the candidate-facing job and choose how it should be published.</small></div></div>
-        <div class="jb-publish-option"><div class="jb-publish-option-head">${I('calendar', 26)}<div><b>Schedule a Job</b><small>Choose when to publish your job post.</small></div></div>
-          ${adminOnly ? `<div class="jb-publish-radios"><label class="jb-select-row"><input type="radio" name="publishMode" value="immediate" ${d.scheduleEnabled ? '' : 'checked'}> <span>Publish Immediately</span></label><label class="jb-select-row"><input type="radio" name="publishMode" value="scheduled" ${d.scheduleEnabled ? 'checked' : ''}> <span>Schedule Job</span></label></div>${d.scheduleEnabled ? `<div class="jb-schedule-fields jb-schedule-range"><label><span>Min Date</span><input type="date" name="scheduleMinDate" value="${E(d.scheduleMinDate || '')}" min="${F().today()}" required aria-label="Min Date"></label><label><span>Max Date</span><input type="date" name="scheduleMaxDate" value="${E(d.scheduleMaxDate || '')}" min="${E(d.scheduleMinDate || F().today())}" required aria-label="Max Date"></label></div>` : ''}` : '<label class="jb-select-row"><input type="radio" checked disabled> <span>Publish Immediately</span></label>'}
+        <div class="jb-publish-option"><div class="jb-publish-option-head">${I('calendar', 26)}<div><b>Publish / Schedule Job</b><small>Choose to publish now or schedule a future date and time.</small></div></div>
+          <div class="field full"><label for="publish-mode">Publishing mode</label><select id="publish-mode" name="publishMode"><option value="immediate" ${d.scheduleEnabled ? '' : 'selected'}>Publish Immediately</option><option value="scheduled" ${d.scheduleEnabled ? 'selected' : ''}>Schedule Job</option></select></div>${d.scheduleEnabled ? `<div class="jb-schedule-fields"><label><span>Select Date</span><input type="date" name="scheduleDate" value="${E(d.scheduleDate || '')}" min="${F().today()}" required></label><label><span>Select Time</span><input type="time" name="scheduleTime" value="${E(d.scheduleTime || '')}" required></label></div><p class="small muted">Scheduled jobs will be published automatically at the selected date and time.</p>` : ''}
         </div>
-        <section class="jb-upload-option"><div class="jb-publish-option-head">${I('paperclip', 26)}<div><b>Attach File <span class="muted">(Optional)</span></b><small>Job poster or company brochure. Up to 3 PDF/JPG/PNG files, 250 KB each in this browser demo.</small></div></div><label class="jb-dropzone"><span>${I('upload', 28)}<b>Drag &amp; drop a file or choose file</b><small>Supported formats: JPG, JPEG, PNG, PDF (max 250 KB each)</small></span><input type="file" name="jobAttachmentFile" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple aria-label="Attach PDF, JPG, or PNG documents"></label>${d.attachments.length ? `<ul class="jb-attachment-list">${d.attachments.map((file, index) => `<li><a href="${E(file.data)}" target="_blank" rel="noopener noreferrer">${E(file.name)}</a><button type="button" class="link-btn" data-action="job-attachment-remove" data-i="${index}" aria-label="Remove ${E(file.name)}">Remove</button></li>`).join('')}</ul>` : ''}</section>
-        <section class="jb-link-option"><h3>Customise Job Link <span class="muted">(Optional)</span></h3><p class="small muted">Create a custom URL for this job post.</p>${f('customJobSlug', 'Custom link name', { placeholder: 'e.g. medical-representative-mumbai', pattern: '[a-z0-9]+(?:-[a-z0-9]+)*', attrs: 'maxlength="50"', help: d.customJobSlug ? `Candidate link: #/job/${E(d.customJobSlug)}` : 'Use lowercase letters, numbers, and hyphens.' })}${f('externalApplyUrl', 'Application URL (Optional)', { type: 'url', placeholder: 'https://example.com/apply' })}</section>
+        <section class="jb-upload-option"><div class="jb-publish-option-head">${I('paperclip', 26)}<div><b>Attach File <span class="muted">(Optional)</span></b><small>Job poster or company brochure. Up to 3 PDF/JPG/PNG files, 5 MB each.</small></div></div><label class="jb-dropzone"><span>${I('upload', 28)}<b>Drag &amp; drop a file or choose file</b><small>Supported formats: JPG, JPEG, PNG, PDF (max 5 MB each)</small></span><input type="file" name="jobAttachmentFile" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple aria-label="Attach PDF, JPG, or PNG documents"></label>${d.attachments.length ? `<ul class="jb-attachment-list">${d.attachments.map((file, index) => `<li><a href="${E(file.data)}" target="_blank" rel="noopener noreferrer">${E(file.name)}</a><button type="button" class="link-btn" data-action="job-attachment-remove" data-i="${index}" aria-label="Remove ${E(file.name)}">Remove</button></li>`).join('')}</ul>` : ''}</section>
+        <section class="jb-link-option"><h3>Customise Job Link <span class="muted">(Optional)</span></h3><p class="small muted">Create a custom URL for this job post.</p>${f('customJobSlug', 'Custom link name', { placeholder: 'e.g. medical-representative-mumbai', pattern: '[a-z0-9]+(?:-[a-z0-9]+)*', attrs: 'maxlength="50"', help: d.customJobSlug ? `Candidate link: #/job/${E(d.customJobSlug)}` : 'Use lowercase letters, numbers, and hyphens.' })}</section>
         <section class="jb-feature-card"><div class="jb-feature-head">${I('star', 26)}<div><b>Feature This Job <span class="jb-premium">Premium</span></b><small>Get more visibility with a featured listing.</small></div></div><label class="jb-feature-toggle"><span>Enable Featured Job</span><input type="checkbox" name="featured" ${d.featured ? 'checked' : ''}></label></section>
         <section class="jb-feature-card"><div class="jb-feature-head">${I('users', 26)}<div><b>Free Vacancy to Apply</b><small>Allow candidates to apply without a subscription.</small></div></div><label class="jb-feature-toggle"><span>Enable Free Apply</span><input type="checkbox" name="freeApply" ${d.freeApply ? 'checked' : ''}></label></section>
         ${adminOnly ? `<section class="jb-feature-card"><div class="jb-feature-head">${I('star', 26)}<div><b>Paid Job Configuration</b><small>Admin publishing control.</small></div></div><label class="jb-feature-toggle"><span>Paid Job</span><input type="checkbox" name="paidJob" ${d.paidJob ? 'checked' : ''}></label>${d.paidJob ? f('paidAmount', 'Paid job amount (₹)', { type: 'number', min: 1, required: true }) : ''}</section>` : ''}
-        <details class="jb-preview-disclosure"><summary>Preview candidate-facing job details</summary>${preview(d, u)}</details>
+        <div class="jb-policy-links">By continuing, you agree to <a href="#/page/terms">Terms &amp; Conditions</a>, <a href="#/page/privacy">Privacy Policy</a>, and <a href="#/page/disclaimer">Disclaimer</a>.</div>
         ${db().settings.moderation && u.role !== 'admin' ? ui().notice('Your job will be reviewed by our team before going live on PharmaLinkIn.', '') : ''}`;
     }
-    const stepper = PL.onb.stepper(JOB_STEPS, s, true);
-    const heading = s === 0 ? '<h2>Basic Job Details</h2><p class="muted">Enter the required details in order, then choose how to create the description.</p>' : s === 1 ? '<h2>Job Title, Description &amp; Contact Details</h2><p class="muted">Review the suggestions, edit the description, and choose what candidates can see.</p>' : '<h2>Preview &amp; Publish</h2><p class="muted">Confirm the candidate view and publishing options.</p>';
-    const primary = s === 2 ? 'Publish job' : 'Next';
-    return `<div class="onb2 jb-job-posting"><div class="onb2-card wide jb-job-post-card"><header class="jb-post-top-header"><span class="jb-post-header-icon">${I('briefcase', 22)}</span><div><span class="jb-post-header-kicker">PHARMALINKIN · EMPLOYER TOOLS</span><h1>Post a Job in Less Than 30 Seconds</h1><p>Reach qualified pharma professionals with a focused job post.</p></div></header>${stepper}<div class="onb2-body">${heading}<form class="jb-job-form" data-form="job-step" novalidate>${body}${s ? `<div class="row between mt jb-job-actions"><div class="row"><button type="button" class="btn btn-secondary" data-action="job-back">← Back</button>${s === 2 ? '<button type="button" class="btn btn-secondary" data-action="job-goto" data-i="0">Edit details</button>' : ''}</div><button class="btn" type="submit" ${!ready(w, s) || w.generatingContent || w.descriptionStatus === 'loading' || w.submitting ? 'disabled' : ''}>${primary}</button></div>` : ''}</form></div></div></div>`;
+    if (s === 3) {
+      body = `<div class="jb-full-preview-step"><div class="jb-verification-info">${I('eye', 26)}<div><b>Full Job Preview</b><small>Review the complete candidate-facing job before posting.</small></div></div>${preview(d, u)}<div class="jb-policy-links"><a href="#/page/terms">Terms &amp; Conditions</a> · <a href="#/page/privacy">Privacy Policy</a> · <a href="#/page/disclaimer">Disclaimer</a></div></div>`;
+    }
+    const stepper = PL.onb.stepper(JOB_STEPS, s === 3 ? 2 : s, true);
+    const heading = s === 0 ? '<h2>Basic Job Details</h2><p class="muted">Enter the required details in order, then choose how to create the description.</p>' : s === 1 ? '<h2>Job Title, Description &amp; Contact Details</h2><p class="muted">Review the suggestions, edit the description, and choose what candidates can see.</p>' : s === 2 ? '<h2>Preview &amp; Publish</h2><p class="muted">Confirm the candidate view and publishing options.</p>' : '<h2>Preview Job</h2><p class="muted">Review the complete job exactly as candidates will see it.</p>';
+    const primary = s === 3 ? (d.scheduleEnabled ? 'Schedule Job' : 'Publish Job') : s === 2 ? 'Continue to Preview' : s === 1 ? 'Continue' : 'Next';
+    const backButton = '';
+    return `<div class="onb2 jb-job-posting"><div class="onb2-card wide jb-job-post-card"><header class="jb-post-top-header"><h1>Post a Job in Less Than 30 Seconds</h1></header>${stepper}<div class="onb2-body">${heading}<form class="jb-job-form" data-form="job-step" novalidate>${body}${s ? `<div class="row between mt jb-job-actions">${backButton}<button class="btn" type="submit" ${!ready(w, s) || w.generatingContent || w.descriptionStatus === 'loading' || w.submitting ? 'disabled' : ''}>${primary}</button></div>` : ''}</form></div></div></div>`;
   }
   reg('/employer/jobs/new', jobWizard, 'Post a job');
   PL.router.add('/job-post', jobWizard, { layout: 'jobs', roles: ['candidate', 'recruiter', 'advertiser', 'admin'], title: 'Post a job' });
   reg('/employer/jobs/:id/edit', jobWizard, 'Edit job');
+  window.addEventListener('hashchange', () => {
+    const w = PL.state.jw, u = me();
+    if (!w || !u || /^#\/(?:job-post|employer\/jobs\/)/.test(location.hash)) return;
+    const d = w.d;
+    if (!d || (!d.title && !d.description && !(d.locations || []).length && !d.companyName)) return;
+    persistJob(u, 'draft');
+  });
   async function generateInitialContent(w, forceDraft) {
     w.generatingContent = true;
     try {
@@ -551,10 +613,18 @@
       PL.rerender(); window.scrollTo(0, 0); return;
     }
     if (w.step === 2 && !ui().validate(form)) return;
-    if (w.step === 2 && u.role === 'admin' && w.d.scheduleEnabled) {
-      if (!w.d.scheduleMinDate || !w.d.scheduleMaxDate) { ui().toast('Choose both Min Date and Max Date.', 'err'); return; }
-      if (w.d.scheduleMinDate < F().today()) { ui().toast('Min Date cannot be earlier than today.', 'err'); return; }
-      if (new Date(w.d.scheduleMaxDate) < new Date(w.d.scheduleMinDate)) { ui().toast('Max Date cannot be earlier than Min Date.', 'err'); return; }
+    if (w.step === 2 && w.d.scheduleEnabled) {
+      if (!w.d.scheduleDate || !w.d.scheduleTime) { ui().toast('Choose both a scheduling date and time.', 'err'); return; }
+      if (w.d.scheduleDate < F().today()) { ui().toast('Schedule date cannot be earlier than today.', 'err'); return; }
+      w.d.publishAt = `${w.d.scheduleDate}T${w.d.scheduleTime}:00`;
+      w.completed[2] = true;
+      w.step = 3;
+      PL.rerender(); window.scrollTo(0, 0); return;
+    }
+    if (w.step === 2) {
+      w.completed[2] = true;
+      w.step = 3;
+      PL.rerender(); window.scrollTo(0, 0); return;
     }
     if (u.role === 'admin' && w.d.paidJob && +w.d.paidAmount <= 0) { ui().toast('Enter a positive amount for a paid job.', 'err'); return; }
     if (w.d.customJobSlug) {
@@ -564,12 +634,12 @@
       if (duplicate) { ui().setError(form, 'customJobSlug', 'This custom job link is already in use.'); return; }
       w.d.customJobSlug = slug;
     }
-    if (!ready(w, 2)) { ui().toast('Complete the required job details before publishing.', 'err'); return; }
+    if (!ready(w, 3)) { ui().toast('Complete the required job details before publishing.', 'err'); return; }
     w.submitting = true; setNextButton(form);
     const j = persistJob(u, 'submit');
     if (!j) { w.submitting = false; setNextButton(form); return; }
     PL.state.jw = null;
-    ui().toast(j.status === 'Pending Approval' ? 'Submitted for admin approval' : 'Job published');
+    ui().toast(j.status === 'Pending Approval' ? 'Submitted for admin approval' : j.status === 'Scheduled' ? 'Job scheduled successfully' : 'Job published');
     PL.go(u.role === 'recruiter' ? '/employer/jobs' : '/job-results?browse=1');
   });
   function persistJob(u, status) {
@@ -589,13 +659,14 @@
     if (status === 'submit') {
       if (!w.editId) j.wasFeatured = false;
       if (!submitJob(u, j)) { PL.store.save(); return null; }
-      if (u.role === 'admin' && d.scheduleEnabled && d.scheduleMinDate && d.scheduleMaxDate) {
-        j.scheduleMinDate = d.scheduleMinDate;
-        j.scheduleMaxDate = d.scheduleMaxDate;
-        j.publishAt = d.scheduleMinDate;
-        j.status = d.scheduleMinDate <= new Date().toISOString().slice(0, 10) ? 'Published' : 'Scheduled';
-      } else if (u.role === 'admin') {
-        delete j.scheduleMinDate; delete j.scheduleMaxDate; delete j.publishAt;
+      if (d.scheduleEnabled && d.scheduleDate && d.scheduleTime) {
+        j.scheduleDate = d.scheduleDate;
+        j.scheduleTime = d.scheduleTime;
+        j.publishAt = `${d.scheduleDate}T${d.scheduleTime}:00`;
+        j.status = new Date(j.publishAt).getTime() <= Date.now() ? 'Published' : 'Scheduled';
+      } else {
+        delete j.scheduleDate; delete j.scheduleTime; delete j.scheduleMinDate; delete j.scheduleMaxDate; delete j.publishAt;
+        if (j.status === 'Scheduled') j.status = db().settings.moderation && u.role !== 'admin' ? 'Pending Approval' : 'Published';
       }
     }
     PL.store.save(); return j;
@@ -603,7 +674,19 @@
   PL.act('job-back', () => {
     const form = document.querySelector('form[data-form="job-step"]'), w = PL.state.jw;
     if (!w || !form || !w.step) return;
-    collectJobForm(form); w.step--; PL.rerender();
+    collectJobForm(form);
+    persistJob(me(), 'draft');
+    w.step--; PL.rerender();
+  });
+  PL.act('job-reset', () => {
+    const w = PL.state.jw;
+    if (!w) return;
+    const u = me();
+    const own = company(u);
+    w.d = defaultJob();
+    if (own) { w.d.companyId = own.id; w.d.companyName = own.name; }
+    w.step = 0; w.completed = [false, false, false, false]; w.descriptionMode = w.d.descriptionMode = 'ai'; w.d.descriptionAI = false; w.descriptionFingerprint = ''; w.descriptionStatus = 'idle'; w.detailsChanged = true;
+    PL.rerender();
   });
   PL.act('job-start', data => {
     const form = document.querySelector('form[data-form="job-step"]');
@@ -669,6 +752,12 @@
     w.d.banner = img;
     PL.rerender();
   }));
+  PL.act('job-banner-remove', () => {
+    const w = PL.state.jw;
+    if (!w) return;
+    w.d.banner = '';
+    PL.rerender();
+  });
   PL.act('job-goto', d => {
     const w = PL.state.jw, form = document.querySelector('form[data-form="job-step"]'), target = +d.i;
     if (!w || target < 0 || target >= w.step || !w.completed[target]) return;
@@ -698,13 +787,56 @@
   });
   PL.act('job-description-mode', data => {
     const w = PL.state.jw, user = me(), form = document.querySelector('form[data-form="job-step"]');
-    if (!w || !user || user.role !== 'admin') return;
+    if (!w || !user) return;
     if (form) collectJobForm(form);
     if (data.mode !== 'manual') return;
     w.descriptionMode = w.d.descriptionMode = 'manual';
     w.d.descriptionAI = false;
     w.descriptionFingerprint = '';
     PL.rerender();
+  });
+  PL.act('job-description-format', data => {
+    const w = PL.state.jw, textarea = document.querySelector('textarea[name="description"]');
+    if (!w || !textarea) return;
+    const start = textarea.selectionStart, end = textarea.selectionEnd, value = textarea.value;
+    let replacement = value.slice(start, end);
+    if (data.format === 'bold') replacement = replacement ? `**${replacement}**` : '**Bold text**';
+    if (data.format === 'italic') replacement = replacement ? `_${replacement}_` : '_Italic text_';
+    if (data.format === 'number') replacement = (replacement || textarea.value).split('\n').filter(Boolean).map((line, index) => `${index + 1}. ${line.replace(/^(?:\d+\.\s*|[-•]\s*)/, '')}`).join('\n');
+    if (data.format === 'bullet') replacement = (replacement || textarea.value).split('\n').filter(Boolean).map(line => `• ${line.replace(/^(?:\d+\.\s*|[-•]\s*)/, '')}`).join('\n');
+    if (data.format === 'number' || data.format === 'bullet') {
+      if (replacement) {
+        const whole = !start && end === value.length;
+        textarea.value = whole ? replacement : value.slice(0, start) + replacement + value.slice(end);
+      }
+    } else {
+      textarea.setRangeText(replacement, start, end, 'select');
+    }
+    w.d.description = textarea.value; w.descriptionMode = w.d.descriptionMode = 'manual'; w.d.descriptionAI = false; w.descriptionFingerprint = '';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  PL.act('job-description-edit', () => {
+    const w = PL.state.jw;
+    if (!w) return;
+    const textarea = document.querySelector('textarea[name="description"]');
+    const current = textarea ? textarea.value : w.d.description || '';
+    const m = ui().modal({
+      title: 'Edit job description',
+      wide: true,
+      body: `<textarea id="jb-full-description" class="jb-full-description" maxlength="2000" minlength="30" rows="14">${E(current)}</textarea>`,
+      footer: '<button type="button" class="btn btn-secondary" data-editor-cancel>Cancel</button><button type="button" class="btn" data-editor-save>Save description</button>'
+    });
+    m.el.querySelector('[data-editor-cancel]').onclick = () => m.close();
+    m.el.querySelector('[data-editor-save]').onclick = () => {
+      const editor = m.el.querySelector('#jb-full-description');
+      if (!editor || editor.value.trim().length < 30) { ui().toast('Description must be at least 30 characters.', 'err'); return; }
+      w.d.description = editor.value;
+      w.descriptionMode = w.d.descriptionMode = 'manual';
+      w.d.descriptionAI = false;
+      w.descriptionFingerprint = '';
+      if (textarea) textarea.value = editor.value;
+      m.close(); PL.rerender();
+    };
   });
   async function applyDescriptionAction(action) {
     const w = PL.state.jw, form = document.querySelector('form[data-form="job-step"]');
@@ -801,7 +933,7 @@
     if (w.d.attachments.length + files.length > 3) { ui().toast('You can attach up to 3 files.', 'err'); input.value = ''; return; }
     const supported = file => /^(application\/pdf|image\/jpeg|image\/png)$/.test(file.type) || /\.(pdf|jpe?g|png)$/i.test(file.name);
     if (files.some(file => !supported(file))) { ui().toast('Only PDF, JPG/JPEG, and PNG documents are supported.', 'err'); input.value = ''; return; }
-    if (files.some(file => file.size > 250 * 1024)) { ui().toast('Each attachment must be 250 KB or smaller in this browser demo.', 'err'); input.value = ''; return; }
+    if (files.some(file => file.size > 5 * 1024 * 1024)) { ui().toast('Each attachment must be 5 MB or smaller.', 'err'); input.value = ''; return; }
     try {
       const added = await Promise.all(files.map(file => new Promise((resolve, reject) => {
         const reader = new FileReader();

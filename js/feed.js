@@ -21,7 +21,7 @@
     const open = PL.state.openComments[p.id], own = p.authorId === u.id;
     let embed = '';
     if (p.type === 'job') { const j = PL.q.job(p.jobId); if (j) embed = `<div class="mb">${PL.cmp.jobCard(j, { base: '/app' })}</div>`; }
-    if (p.type === 'news') { const n = PL.q.news(p.newsId); if (n) embed = `<a class="card pad row nowrap" style="color:inherit;text-decoration:none" href="#/news/${n.id}"><img alt="" src="${ui().art(n.id, n.category, 160, 100)}" style="width:80px;border-radius:8px"><div><div class="xs muted">${E(n.category)}</div><div class="bold">${E(n.title)}</div></div></a>`; }
+    if (p.type === 'news') { const n = PL.q.news(p.newsId); if (n) embed = `<a class="card pad row nowrap" style="color:inherit;text-decoration:none" href="#/news/${n.id}"><img alt="${E(n.title)}" src="${E(n.image || ui().art(n.id, n.category, 160, 100))}" style="width:80px;height:50px;object-fit:cover;border-radius:8px"><div><div class="xs muted">${E(n.category)}</div><div class="bold">${E(n.title)}</div></div></a>`; }
     const items = [{ label: saved ? 'Unsave post' : 'Save post', action: 'post-save', icon: 'bookmark', data: { id: p.id } }];
     if (own || u.role === 'admin') items.push({ label: 'Delete post', action: 'post-delete', icon: 'trash', danger: true, data: { id: p.id } });
     if (!own) items.push({ label: 'Hide post', action: 'post-hide', icon: 'eyeoff', data: { id: p.id } }, { label: 'Report post', action: 'report', icon: 'flag', data: { type: 'post', id: p.id } });

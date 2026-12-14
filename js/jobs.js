@@ -70,10 +70,9 @@
   const isSearchableFacet = (key, count) => key === 'city' || count >= FACET_SEARCH_MIN;
   const facetTools = (key, entries) => {
     if (!isSearchableFacet(key, entries.length)) return '';
-    const sorts = key === 'city' ? [['count', 'Most jobs'], ['city', 'City A–Z'], ['state', 'State A–Z']] : [['count', 'Most jobs'], ['alpha', 'A–Z']];
     const search = (PL.state.jbFacetSearches || {})[key] || '';
     const name = key === 'city' ? 'locations' : key === 'company' ? 'companies' : key === 'qual' ? 'education' : key === 'dept' ? 'departments' : key;
-    return `<div class="jb-facet-tools${key === 'city' ? ' jb-facet-tools-location' : ''}"><label class="jb-facet-search"><span>${I('search', 16)}</span><input type="search" data-facet-search="${E(key)}" value="${E(search)}" placeholder="Search ${E(name)}" aria-label="Search ${E(name)}" autocomplete="off"></label><label class="jb-facet-sort"><span>Sort by</span><select data-facet-sort="${E(key)}" aria-label="Sort ${E(name)}">${sorts.map(([value, label]) => `<option value="${value}" ${facetSort(key) === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label></div>`;
+    return `<div class="jb-facet-tools${key === 'city' ? ' jb-facet-tools-location' : ''}"><label class="jb-facet-search"><span>${I('search', 16)}</span><input type="search" data-facet-search="${E(key)}" value="${E(search)}" placeholder="Search ${E(name)}" aria-label="Search ${E(name)}" autocomplete="off"></label></div>`;
   };
   const facetQuery = key => lc(((PL.state.jbFacetSearches || {})[key] || '').trim());
   const facetMatches = (key, value, label) => {
@@ -136,12 +135,15 @@
   const star = '<svg viewBox="0 0 24 24" width="14" height="14" fill="#F79009" aria-hidden="true"><path d="M12 2l3 6.9 7.5.7-5.7 5 1.7 7.4L12 18l-6.5 4 1.7-7.4-5.7-5 7.5-.7z"/></svg>';
   const card = j => {
     const c = co(j), u = me(), saved = u && PL.q.isSaved(u.id, j.id), ap = applied(u, j.id), rt = rating(j);
+    const fullPostedDate = F().date(j.createdAt);
+    const postedDateParts = String(fullPostedDate).split(/[-/\s]+/).filter(Boolean);
+    const mobilePostedDate = postedDateParts.length >= 2 ? postedDateParts.slice(0, 2).join(' ') : fullPostedDate;
     const labels = `${j.featured ? `<span class="jb-job-label featured">${I('star', 13)} Featured</span>` : ''}${j.freeApply === true || j.freeVacancy === true ? `<span class="jb-job-label free">${I('check', 13)} Free vacancy</span>` : ''}`;
     return `<article class="jb-card"><header class="jb-card-heading"><h3><a href="#/job/${j.id}">${E(j.title)}</a></h3>${labels ? `<div class="jb-card-labels">${labels}</div>` : ''}</header><div class="jb-card-grid"><div class="jb-card-logo">${ui().logo(c, 68)}</div><div class="jb-card-body"><div class="jb-mobile-fields"><p><b>Position:</b> <a href="#/job/${j.id}">${E(j.title)}</a></p><p><b>Location:</b> <span>${E(j.location || j.city)}</span></p><p><b>Company:</b> <span>${E(c.name)}</span></p></div><div class="jb-card-title"><div class="grow"><div class="jb-co"><b>${E(c.name)}</b><span class="jb-rate">${star} ${rt.r}</span><span class="jb-rev">${rt.n} Reviews</span></div></div></div>
       <div class="jb-meta"><span>${I('briefcase', 15)}${expTxt(j)}</span><span>${I('pin', 15)}${E(j.location || j.city)}</span><span>${I('rupee', 15)}${salTxt(j)}</span><span>${I('tag', 15)}${E(j.type || 'Full-time')}</span><span>${I('building', 15)}${E(j.department)}</span></div>
       <p class="jb-desc">${fileIc}<span>${E(j.description.slice(0, 120))}…</span></p>
       <div class="jb-tags">${(j.skills || []).slice(0, 7).map(s => `<span>${E(s)}</span>`).join('')}</div>
-      <div class="jb-foot"><span class="xs muted">Posted on: ${F().date(j.createdAt).replace(/ /g, '-')}${ap ? ' · Applied' : ''}</span><div class="row jb-acts"><button type="button" class="jb-save" data-action="jb-share" data-id="${j.id}">${I('share', 18)} Share Job</button><button type="button" class="jb-save ${liked(u, j.id) ? 'on' : ''}" data-action="jb-like" data-id="${j.id}" aria-pressed="${liked(u, j.id)}">${I('like', 18)} ${liked(u, j.id) ? 'Liked' : 'Like'}</button><button type="button" class="jb-save ${saved ? 'on' : ''}" data-action="jb-save" data-id="${j.id}" aria-pressed="${!!saved}">${I('bookmark', 18)} ${saved ? 'Saved' : 'Save'}</button><a class="jb-save jb-view" href="#/job/${j.id}">View Details »</a></div></div></div></div></article>`;
+      <div class="jb-foot"><span class="xs muted"><span class="jb-posted-full">Posted on: ${E(fullPostedDate)}${ap ? ' · Applied' : ''}</span><span class="jb-posted-mobile">Posted: ${E(mobilePostedDate)}</span><span class="jb-applied-mobile">${ap ? ' · Applied' : ''}</span></span><div class="row jb-acts"><button type="button" class="jb-save" data-action="jb-share" data-id="${j.id}">${I('share', 18)} Share Job</button><button type="button" class="jb-save ${liked(u, j.id) ? 'on' : ''}" data-action="jb-like" data-id="${j.id}" aria-pressed="${liked(u, j.id)}">${I('like', 18)} ${liked(u, j.id) ? 'Liked' : 'Like'}</button><button type="button" class="jb-save ${saved ? 'on' : ''}" data-action="jb-save" data-id="${j.id}" aria-pressed="${!!saved}">${I('bookmark', 18)} ${saved ? 'Saved' : 'Save'}</button><a class="jb-save jb-view" href="#/job/${j.id}" aria-label="View job details">View Details »</a></div></div></div></div></article>`;
   };
   const jobBannerMarkup = () => {
     const s = db().settings || {}, banners = (s.jobBanners || []).filter(b => b && (b.heading || b.description || b.image));
@@ -361,14 +363,19 @@
     const isPost = !!links.post && path === links.post;
     const item = (label, href, icon, active) => `<a class="jb-mobile-item ${active ? 'active' : ''}" href="#${href}" ${active ? 'aria-current="page"' : ''}><span class="jb-mobile-icon">${I(icon, 20)}</span><span>${label}</span></a>`;
     const post = `<a class="jb-mobile-item jb-post-item ${isPost ? 'active' : ''}" href="#${links.post}" aria-label="Post a job"><span class="jb-post-plus">${I('plus', 23)}</span><span>Post</span></a>`;
-    return `<nav class="jb-mobile-nav" aria-label="Mobile primary navigation">${item('Home', links.home, 'home', isHome)}${item('Jobs', links.jobs, 'briefcase', isJobs)}${post}<a class="jb-mobile-item ${path === '/social' ? 'active' : ''}" href="#/social"><span class="jb-mobile-icon">${I('globe', 20)}</span><span>Social Media</span></a>${item(role === 'candidate' ? 'Dashboard' : 'Dashboard', links.dashboard, 'dash', isDashboard)}</nav>`;
+    return `<nav class="jb-mobile-nav" aria-label="Mobile primary navigation">${item('Home', links.home, 'homeFilled', isHome)}${item('Jobs', links.jobs, 'jobsFilled', isJobs)}${post}<a class="jb-mobile-item ${path === '/social' ? 'active' : ''}" href="#/social"><span class="jb-mobile-icon">${I('socialFilled', 20)}</span><span>Social Media</span></a>${item('Dashboard', links.dashboard, 'dashboardBars', isDashboard)}</nav>`;
   };
   const searchHome = (p = parse({})) => {
     const recent = db().recentJobSearches || [];
     const jobs = PL.q.publicJobs();
     const jobCounts = jobs.reduce((counts, job) => { counts[job.companyId] = (counts[job.companyId] || 0) + 1; return counts; }, {});
     const topCompanies = Object.keys(jobCounts).sort((a, b) => jobCounts[b] - jobCounts[a] || ((PL.q.company(a) || {}).name || '').localeCompare((PL.q.company(b) || {}).name || '')).map(id => PL.q.company(id)).filter(Boolean).slice(0, 6);
-    const companyCard = company => `<a class="jb-company-tile" href="#/job-results?browse=1&company=${encodeURIComponent(company.id)}">${ui().logo(company, 72)}<b>${E(company.name)}</b><span>${E(company.description ? company.description.slice(0, 90) : company.industry || 'Pharmaceutical services')}</span><span class="jb-company-tags">${E(company.industry || 'Pharmaceutical')}</span><small>${jobCounts[company.id] || 0} open ${(jobCounts[company.id] || 0) === 1 ? 'role' : 'roles'}</small><span class="jb-company-view">View jobs ${I('right', 13)}</span></a>`;
+    const companyCard = company => {
+      const h = [...String(company.id)].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+      const rating = (3.8 + (h % 12) / 10).toFixed(1);
+      const reviews = 18 + (h % 96);
+      return `<a class="jb-company-tile" href="#/job-results?browse=1&company=${encodeURIComponent(company.id)}">${ui().logo(company, 72)}<b>${E(company.name)}</b><span class="jb-company-rating">${I('star', 14)} ${rating}<i></i>${reviews} reviews</span><span>${E(company.description ? company.description.slice(0, 90) : company.industry || 'Pharmaceutical services')}</span><span class="jb-company-tags">${E(company.industry || 'Pharmaceutical')}</span><small>${jobCounts[company.id] || 0} open ${(jobCounts[company.id] || 0) === 1 ? 'role' : 'roles'}</small><span class="jb-company-view">View jobs ${I('right', 13)}</span></a>`;
+    };
     const categories = PL.CATEGORIES.slice(0, 8);
     const featuredCompanies = db().companies.filter(c => PL.q.verified(c)).slice(0, 8);
     const sponsoredCompanies = db().companies.filter(c => PL.q.publicJobs().some(j => j.companyId === c.id && j.featured)).sort((a, b) => (jobCounts[b.id] || 0) - (jobCounts[a.id] || 0)).slice(0, 8);
